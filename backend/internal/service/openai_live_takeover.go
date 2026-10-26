@@ -21,19 +21,23 @@ type liveTakeover struct {
 var liveTakeovers sync.Map
 
 // registerLiveTakeover replaces any entry for the call: a new observer (after a
-// proxy disconnect) must not inherit a previous observer's closed channels.
+// proxy disconnect) must not inherit a previous observer's closed channels. The
+// replaced controller is asked to stop: two sidebands racing through the same
+// handover both register, and the earlier one must not keep its upstream.
 func registerLiveTakeover(callHash string) *liveTakeover {
 	takeover := &liveTakeover{requested: make(chan struct{}), released: make(chan struct{})}
-	liveTakeovers.Store(callHash, takeover)
+	if previous, loaded := liveTakeovers.Swap(callHash, takeover); loaded {
+		previous.(*liveTakeover).request()
+	}
 	return takeover
 }
 
 func (t *liveTakeover) request() { t.requestOnce.Do(func() { close(t.requested) }) }
 
-// release confirms the observer holds no upstream connection and removes its entry.
+// release removes its entry and confirms the controller holds no upstream connection.
 func (t *liveTakeover) release(callHash string) {
-	t.releaseOnce.Do(func() { close(t.released) })
 	liveTakeovers.CompareAndDelete(callHash, t)
+	t.releaseOnce.Do(func() { close(t.released) })
 }
 
 // awaitLiveObserverRelease blocks until this process's observer of the call has
