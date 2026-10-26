@@ -787,10 +787,15 @@ func (s *OpenAIGatewayService) ProxyLiveSideband(
 	}
 
 	// observer 轮询到接管状态后会关闭旧控制连接；同一个 call 可重新加入。
-	// In-process observers hand over at once instead of after a poll interval.
+	// In-process observers, and an older proxy of the same call, hand over at once
+	// instead of after a poll interval.
 	handoverStarted := time.Now()
 	awaitLiveObserverRelease(record.CallHash)
 	handoverMs := time.Since(handoverStarted).Milliseconds()
+	// Registered after the wait so this proxy does not hand over to itself; a newer
+	// sideband for the call requests it and waits for its upstream to close.
+	takeover := registerLiveTakeover(record.CallHash)
+	defer takeover.release(record.CallHash)
 	dialStarted := time.Now()
 	upstream, err := s.dialLiveSideband(ctx, record)
 	logger.FromContext(ctx).Info(
@@ -808,8 +813,17 @@ func (s *OpenAIGatewayService) ProxyLiveSideband(
 	defer func() { _ = upstream.Close() }()
 	downstream.SetReadLimit(openAIWSMessageReadLimitBytes)
 
-	proxyCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	proxyCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	go func() {
+		select {
+		case <-takeover.requested:
+			logger.FromContext(ctx).Info("OpenAI Live sideband replaced by a newer connection",
+				zap.Int64("account_id", record.AccountID))
+			cancel(ErrLiveControllerChanged)
+		case <-proxyCtx.Done():
+		}
+	}()
 	errCh := make(chan error, 2)
 	go func() {
 		for {
@@ -846,7 +860,11 @@ func (s *OpenAIGatewayService) ProxyLiveSideband(
 	}()
 
 	runErr := s.runLiveController(proxyCtx, record, upstream, errCh)
-	cancel()
+	cancel(nil)
+	if errors.Is(runErr, ErrLiveControllerChanged) {
+		// The newer proxy owns the call now; nothing to release or observe.
+		return runErr
+	}
 	_, _ = store.ReleaseLiveController(context.Background(), record.CallHash, owner)
 	if liveSessionEnded(runErr) || !time.Now().Before(record.ExpiresAt) {
 		s.finalizeLiveCall(record)

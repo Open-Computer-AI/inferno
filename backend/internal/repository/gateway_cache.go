@@ -372,8 +372,10 @@ var claimLiveControllerScript = redis.NewScript(`
 	if target == 'observer' and current ~= 'pending' then
 		return 0
 	end
-	if target == 'proxy' and current ~= 'pending' and current ~= 'observer' and
-		(current ~= 'proxy' or redis.call('HGET', key, 'controller_owner') ~= owner) then
+	-- A newer sideband replaces the current proxy (the caller's identity is checked
+	-- before the upgrade): a client whose connection died without a close frame
+	-- leaves its proxy here, and refusing the reconnect strands the call.
+	if target == 'proxy' and current ~= 'pending' and current ~= 'observer' and current ~= 'proxy' then
 		return 0
 	end
 	redis.call('HSET', key, 'controller', target, 'controller_owner', owner)

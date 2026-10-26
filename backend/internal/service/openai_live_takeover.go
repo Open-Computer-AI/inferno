@@ -5,11 +5,11 @@ import (
 	"time"
 )
 
-// liveTakeover lets a sideband proxy take a call over from the observer running
-// in this process without waiting a full poll interval: the proxy requests it,
-// the observer aborts its dial or closes its connection and confirms. An
-// observer in another gateway instance is not registered here, so the proxy
-// keeps the poll-interval wait for it.
+// liveTakeover lets a sideband proxy take a call over from the observer, or an
+// older proxy, running in this process without waiting a full poll interval:
+// the new proxy requests it, the old controller aborts its dial or closes its
+// connection and confirms. A controller in another gateway instance is not
+// registered here, so the proxy keeps the poll-interval wait for it.
 type liveTakeover struct {
 	requested   chan struct{}
 	released    chan struct{}
