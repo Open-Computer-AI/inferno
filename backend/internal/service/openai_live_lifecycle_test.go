@@ -150,7 +150,8 @@ func (s *liveTestStore) ClaimLiveController(_ context.Context, callHash, control
 	if controller == LiveControllerObserver && s.record.Controller != LiveControllerPending {
 		return false, nil
 	}
-	if controller == LiveControllerProxy && s.record.Controller != LiveControllerPending && s.record.Controller != LiveControllerObserver {
+	if controller == LiveControllerProxy && s.record.Controller != LiveControllerPending &&
+		s.record.Controller != LiveControllerObserver && s.record.Controller != LiveControllerProxy {
 		return false, nil
 	}
 	s.record.Controller = controller

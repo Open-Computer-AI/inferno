@@ -54,7 +54,28 @@ func TestGatewayCacheLiveCallIdentityAndController(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, service.LiveControllerProxy, controller)
 
+	// A newer sideband replaces the current proxy; the replaced proxy can no longer release it,
+	// and an observer cannot claim a call a proxy holds.
+	claimed, err = cache.ClaimLiveController(context.Background(), record.CallHash, service.LiveControllerProxy, "proxy-2")
+	require.NoError(t, err)
+	require.True(t, claimed)
 	released, err := cache.ReleaseLiveController(context.Background(), record.CallHash, "proxy-1")
+	require.NoError(t, err)
+	require.False(t, released)
+	claimed, err = cache.ClaimLiveController(context.Background(), record.CallHash, service.LiveControllerObserver, "observer-2")
+	require.NoError(t, err)
+	require.False(t, claimed)
+
+	released, err = cache.ReleaseLiveController(context.Background(), record.CallHash, "proxy-2")
+	require.NoError(t, err)
+	require.True(t, released)
+	claimed, err = cache.ClaimLiveController(context.Background(), record.CallHash, service.LiveControllerObserver, "observer-3")
+	require.NoError(t, err)
+	require.True(t, claimed)
+	claimed, err = cache.ClaimLiveController(context.Background(), record.CallHash, service.LiveControllerProxy, "proxy-3")
+	require.NoError(t, err)
+	require.True(t, claimed)
+	released, err = cache.ReleaseLiveController(context.Background(), record.CallHash, "proxy-3")
 	require.NoError(t, err)
 	require.True(t, released)
 	closed, err := cache.MarkLiveCallClosed(context.Background(), record.CallHash, time.Hour)
