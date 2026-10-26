@@ -787,24 +787,27 @@ func (s *OpenAIGatewayService) ProxyLiveSideband(
 		return err
 	}
 	owner := uuid.NewString()
-	claimed, err := store.ClaimLiveController(ctx, record.CallHash, LiveControllerProxy, owner)
+	takeover, previous, claimed, err := claimLiveTakeover(ctx, store, record.CallHash, LiveControllerProxy, owner)
 	if err != nil {
 		return err
 	}
 	if !claimed {
 		return ErrLiveControllerChanged
 	}
+	defer takeover.release(record.CallHash)
 
 	// observer 轮询到接管状态后会关闭旧控制连接；同一个 call 可重新加入。
 	// In-process observers, and an older proxy of the same call, hand over at once
 	// instead of after a poll interval.
 	handoverStarted := time.Now()
-	awaitLiveObserverRelease(record.CallHash)
+	awaitLiveTakeoverRelease(previous)
 	handoverMs := time.Since(handoverStarted).Milliseconds()
-	// Registered after the wait so this proxy does not hand over to itself; a newer
-	// sideband for the call requests it and waits for its upstream to close.
-	takeover := registerLiveTakeover(record.CallHash)
-	defer takeover.release(record.CallHash)
+	select {
+	case <-takeover.requested:
+		// A newer sideband claimed the call while this one waited: do not open a second upstream.
+		return ErrLiveControllerChanged
+	default:
+	}
 	dialStarted := time.Now()
 	upstream, err := s.dialLiveSideband(ctx, record)
 	logger.FromContext(ctx).Info(
@@ -948,7 +951,7 @@ func (s *OpenAIGatewayService) observeLiveCall(record *LiveCallRecord) {
 		return
 	}
 	owner := uuid.NewString()
-	claimed, claimErr := store.ClaimLiveController(context.Background(), record.CallHash, LiveControllerObserver, owner)
+	takeover, _, claimed, claimErr := claimLiveTakeover(context.Background(), store, record.CallHash, LiveControllerObserver, owner)
 	if claimErr != nil {
 		// store 报错时无法确认控制权归属，不能静默退出：若 claim 实际已生效而
 		// observer 消失，租约与 usage log 都会丢。兜底 finalize 是幂等的，即使
@@ -959,7 +962,6 @@ func (s *OpenAIGatewayService) observeLiveCall(record *LiveCallRecord) {
 	if !claimed {
 		return
 	}
-	takeover := registerLiveTakeover(record.CallHash)
 	defer takeover.release(record.CallHash)
 	observerCtx, cancelObserver := context.WithCancel(context.Background())
 	defer cancelObserver()
