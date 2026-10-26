@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -36,6 +37,14 @@ const (
 var liveObserverStoreRetryInterval = time.Second
 
 var liveReservationRefreshInterval = 20 * time.Second
+
+// liveProxyOwnerCheckInterval is how often a proxy checks the store for a newer owner; atomic so tests can
+// shorten it while proxies from earlier tests are still running.
+var liveProxyOwnerCheckInterval = func() *atomic.Int64 {
+	interval := new(atomic.Int64)
+	interval.Store(int64(liveLeaseRefreshInterval))
+	return interval
+}()
 
 var (
 	chatGPTLiveCallsURL = "https://chatgpt.com/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
@@ -821,12 +830,25 @@ func (s *OpenAIGatewayService) ProxyLiveSideband(
 	proxyCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	go func() {
-		select {
-		case <-takeover.requested:
+		// A newer proxy in this process asks through the takeover map; one in another
+		// gateway instance can only be seen as a different owner in the store.
+		ownerCheck := time.NewTicker(time.Duration(liveProxyOwnerCheckInterval.Load()))
+		defer ownerCheck.Stop()
+		for {
+			select {
+			case <-takeover.requested:
+			case <-ownerCheck.C:
+				latest, getErr := store.GetLiveCall(proxyCtx, record.CallHash)
+				if getErr != nil || latest.Controller != LiveControllerProxy || latest.ControllerOwner == owner {
+					continue
+				}
+			case <-proxyCtx.Done():
+				return
+			}
 			logger.FromContext(ctx).Info("OpenAI Live sideband replaced by a newer connection",
 				zap.Int64("account_id", record.AccountID))
 			cancel(ErrLiveControllerChanged)
-		case <-proxyCtx.Done():
+			return
 		}
 	}()
 	errCh := make(chan error, 2)
@@ -865,10 +887,12 @@ func (s *OpenAIGatewayService) ProxyLiveSideband(
 	}()
 
 	runErr := s.runLiveController(proxyCtx, record, upstream, errCh)
+	// A read error from the cancelled sockets can win the select over the cause.
+	replaced := errors.Is(context.Cause(proxyCtx), ErrLiveControllerChanged)
 	cancel(nil)
-	if errors.Is(runErr, ErrLiveControllerChanged) {
+	if replaced || errors.Is(runErr, ErrLiveControllerChanged) {
 		// The newer proxy owns the call now; nothing to release or observe.
-		return runErr
+		return ErrLiveControllerChanged
 	}
 	_, _ = store.ReleaseLiveController(context.Background(), record.CallHash, owner)
 	if liveSessionEnded(runErr) || !time.Now().Before(record.ExpiresAt) {
