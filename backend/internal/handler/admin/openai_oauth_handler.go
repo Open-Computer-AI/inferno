@@ -500,6 +500,9 @@ func (h *OpenAIOAuthHandler) QueryQuota(c *gin.Context) {
 		response.BadRequest(c, "Invalid account ID")
 		return
 	}
+	if h.athenaConsoleQuota(c, accountID, false) { // OC-466: Athena mirror rows answer from the token service
+		return
+	}
 	if h.quotaService == nil {
 		response.BadRequest(c, "openai quota service is not enabled")
 		return
@@ -529,6 +532,9 @@ func (h *OpenAIOAuthHandler) RefreshQuota(c *gin.Context) {
 	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
 		response.BadRequest(c, "Invalid account ID")
+		return
+	}
+	if h.athenaConsoleQuota(c, accountID, true) { // OC-466
 		return
 	}
 	if h.quotaService == nil {
@@ -611,6 +617,9 @@ func (h *OpenAIOAuthHandler) ResetQuota(c *gin.Context) {
 		return
 	}
 	if !h.scopedOpenAIAllowed(c, accountID, "openai.quota.reset", false) {
+		return
+	}
+	if h.athenaConsoleReset(c, accountID) { // OC-466: the token service redeems with its own sign-in
 		return
 	}
 	if h.quotaService == nil {

@@ -2835,6 +2835,9 @@ func (h *AccountHandler) SetSchedulable(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
+	if _, handled := h.athenaConsoleRotation(c, accountID, req.Schedulable); handled { // OC-466: token service first
+		return
+	}
 
 	account, err := h.adminService.SetAccountSchedulable(c.Request.Context(), accountID, req.Schedulable)
 	if err != nil {
