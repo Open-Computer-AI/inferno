@@ -110,6 +110,19 @@ func (c *oauthHandlerTestRefreshCache) GetRefreshToken(_ context.Context, hash s
 	return &cloned, nil
 }
 
+// ConsumeRefreshToken mirrors the Redis script: read and delete in one step (upstream v0.2.26 interface).
+func (c *oauthHandlerTestRefreshCache) ConsumeRefreshToken(_ context.Context, hash string) (*service.RefreshTokenData, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	data, ok := c.tokens[hash]
+	if !ok {
+		return nil, service.ErrRefreshTokenNotFound
+	}
+	delete(c.tokens, hash)
+	cloned := *data
+	return &cloned, nil
+}
+
 func (c *oauthHandlerTestRefreshCache) DeleteRefreshToken(_ context.Context, hash string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

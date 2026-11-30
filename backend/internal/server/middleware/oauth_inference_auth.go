@@ -21,7 +21,7 @@ import (
 // must not answer 200 (a client parses that as a malformed success and the ops
 // error logger stays quiet), and it must not answer 500 either, because a
 // client that hung up is not a failed request.
-const statusClientClosedRequest = 499
+// statusClientClosedRequest (499) is declared once in api_key_auth.go (upstream v0.2.26 added the same constant).
 
 // OAuthOrAPIKeyAuth runs the OAuth branch when the Authorization credential
 // looks like a JWT, and otherwise delegates to the existing API-key middleware

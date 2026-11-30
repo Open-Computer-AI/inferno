@@ -82,6 +82,7 @@ import (
 // internal/server/routes/gateway_billing_divergence_test.go.
 var nonBillableClassRoutes = []extraRoute{
 	{http.MethodGet, "/v1/models"},
+	{http.MethodGet, "/v1/models/:model"},
 	{http.MethodGet, "/models"},
 	{http.MethodGet, "/v1/images/batches"},
 	{http.MethodGet, "/v1/images/batches/models"},
@@ -99,6 +100,7 @@ var nonBillableClassRoutes = []extraRoute{
 // above, in the same order: gin route patterns need real segments to match.
 var nonBillableClassRequestPaths = []string{
 	"/v1/models",
+	"/v1/models/gpt-5.4",
 	"/models",
 	"/v1/images/batches",
 	"/v1/images/batches/models",

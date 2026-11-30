@@ -70,6 +70,8 @@ var v1RouteBillingClassification = []classifiedRoute{
 
 	// --- the adjudicated non-billable divergent class ----------------------
 	{http.MethodGet, "/v1/models", classNonBillableDivergent},
+	// Upstream v0.2.26 merge: one model's details; GatewayHandler.Models, no CheckBillingEligibility (like /v1/models).
+	{http.MethodGet, "/v1/models/:model", classNonBillableDivergent},
 	{http.MethodGet, "/v1/images/batches", classNonBillableDivergent},
 	{http.MethodGet, "/v1/images/batches/models", classNonBillableDivergent},
 	{http.MethodGet, "/v1/images/batches/:id", classNonBillableDivergent},
@@ -119,6 +121,11 @@ var v1RouteBillingClassification = []classifiedRoute{
 	{http.MethodGet, "/v1/realtime", classEnforced},
 	{http.MethodPost, "/v1/web_search", classEnforced},
 	{http.MethodPost, "/v1/x_search", classEnforced},
+	// Upstream v0.2.26 merge: handleGrokMedia and SystemOne both call CheckBillingEligibility before forwarding.
+	{http.MethodPost, "/v1/contents/generations/tasks", classEnforced},
+	{http.MethodGet, "/v1/contents/generations/tasks/:task_id", classEnforced},
+	{http.MethodDelete, "/v1/contents/generations/tasks/:task_id", classEnforced},
+	{http.MethodPost, "/v1/systemone", classEnforced},
 }
 
 func routeKey(method, path string) string { return method + " " + path }
@@ -180,6 +187,7 @@ func TestTheDivergentClassIsExactlyWhatIsDocumented(t *testing.T) {
 		"GET /v1/images/batches/models",
 		"GET /v1/live/:call_id",
 		"GET /v1/models",
+		"GET /v1/models/:model",
 		"POST /v1/images/batches/:id/cancel",
 	}
 	require.Equal(t, want, got,

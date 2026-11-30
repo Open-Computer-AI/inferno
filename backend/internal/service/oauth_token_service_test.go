@@ -120,6 +120,19 @@ func (f *fakeRefreshTokenCache) GetRefreshToken(_ context.Context, tokenHash str
 	return &cloned, nil
 }
 
+// ConsumeRefreshToken mirrors the Redis script: read and delete in one step (upstream v0.2.26 interface).
+func (f *fakeRefreshTokenCache) ConsumeRefreshToken(_ context.Context, tokenHash string) (*RefreshTokenData, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	data, ok := f.tokens[tokenHash]
+	if !ok {
+		return nil, ErrRefreshTokenNotFound
+	}
+	delete(f.tokens, tokenHash)
+	cloned := *data
+	return &cloned, nil
+}
+
 func (f *fakeRefreshTokenCache) DeleteRefreshToken(_ context.Context, tokenHash string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
