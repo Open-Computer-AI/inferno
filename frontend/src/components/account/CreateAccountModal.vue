@@ -86,7 +86,6 @@
         <label class="input-label">{{ t('admin.accounts.platform') }}</label>
         <div class="mt-2 flex flex-wrap rounded-lg bg-gray-100 p-1 dark:bg-dark-700" data-tour="account-form-platform">
           <button
-            v-if="isPlatformVisible('anthropic')"
             type="button"
             @click="form.platform = 'anthropic'"
             :class="[
@@ -100,7 +99,6 @@
             Anthropic
           </button>
           <button
-            v-if="isPlatformVisible('openai')"
             type="button"
             @click="form.platform = 'openai'"
             :class="[
@@ -126,7 +124,6 @@
             OpenAI
           </button>
           <button
-            v-if="isPlatformVisible('gemini')"
             type="button"
             @click="form.platform = 'gemini'"
             :class="[
@@ -152,7 +149,6 @@
             Gemini
           </button>
           <button
-            v-if="isPlatformVisible('antigravity')"
             type="button"
             @click="form.platform = 'antigravity'"
             :class="[
@@ -166,7 +162,6 @@
             Antigravity
           </button>
           <button
-            v-if="isPlatformVisible('grok')"
             type="button"
             @click="form.platform = 'grok'"
             :class="[
@@ -4253,10 +4248,7 @@ import {
   type OpenCodeAccountMode,
   type OpenCodeGoProtocolRule
 } from '@/components/account/credentialsBuilder'
-import { isPlatformVisible, listPlatforms } from '@/constants/platformCatalog'
-// Athena (OC-482): the dialog opens on Anthropic as upstream, or on the first platform the console offers.
-const defaultPlatform = (): AccountPlatform =>
-  (isPlatformVisible('anthropic') ? 'anthropic' : (listPlatforms()[0]?.id ?? 'anthropic')) as AccountPlatform
+import { listPlatforms } from '@/constants/platformCatalog'
 import {
   formatDateTimeLocalInput,
   getBrowserTimeZone,
@@ -5111,7 +5103,7 @@ const tempUnschedPresets = computed(() => [
 const form = reactive({
   name: '',
   notes: '',
-  platform: defaultPlatform(),
+  platform: 'anthropic' as AccountPlatform,
   type: 'oauth' as AccountType, // Will be 'oauth', 'setup-token', or 'apikey'
   credentials: {} as Record<string, unknown>,
   proxy_id: null as number | null,
@@ -5745,7 +5737,7 @@ const resetForm = () => {
   selectedOAuthInputMethod.value = 'manual'
   form.name = ''
   form.notes = ''
-  form.platform = defaultPlatform()
+  form.platform = 'anthropic'
   form.type = 'oauth'
   form.credentials = {}
   form.proxy_id = null

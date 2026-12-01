@@ -57,25 +57,6 @@ export const BUILTIN_PLATFORM_CATALOG: PlatformCatalog = builtinCatalog as Platf
 
 const catalogState = shallowRef<PlatformCatalog>(BUILTIN_PLATFORM_CATALOG)
 
-/**
- * Athena (OC-482 item 4, owner 12-01: keep GPT and Grok, hide the rest; nothing deleted): the platforms every chooser
- * offers, from the server's athena_console_platforms. null = every platform (upstream). Only listPlatforms() is
- * narrowed; getPlatformSpec and the name/colour lookups still see every platform, so existing rows render as before.
- */
-const visibleState = shallowRef<string[] | null>(null)
-
-/** Set the console's platform list (unknown ids dropped; an empty result means every platform, never none). */
-export function setVisiblePlatforms(ids: readonly string[] | null | undefined): void {
-  const known = new Set(catalogState.value.platforms.map(spec => spec.id))
-  const keep = (ids ?? []).map(id => String(id).trim().toLowerCase()).filter(id => known.has(id))
-  visibleState.value = keep.length ? keep : null
-}
-
-export function isPlatformVisible(platform: string | null | undefined): boolean {
-  const visible = visibleState.value
-  return !visible || visible.includes(String(platform ?? '').toLowerCase())
-}
-
 /** 替换当前清单（测试用于模拟新登记的平台）。 */
 export function setPlatformCatalog(catalog: PlatformCatalog): void {
   catalogState.value = catalog
@@ -88,9 +69,7 @@ export function resetPlatformCatalog(): void {
 
 /** 全部具体平台，按展示顺序。 */
 export function listPlatforms(): PlatformSpec[] {
-  const visible = visibleState.value
-  const all = catalogState.value.platforms
-  return visible ? all.filter(spec => visible.includes(spec.id)) : all
+  return catalogState.value.platforms
 }
 
 export function listPlatformIds(): string[] {
