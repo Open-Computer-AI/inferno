@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"regexp"
@@ -36,26 +37,56 @@ type Client struct {
 }
 
 var (
-	once   sync.Once
+	mu     sync.Mutex
 	shared *Client
+	seen   keyStamp
+	warned time.Time
 	slotRe = regexp.MustCompile(`^a(\d{1,3})$`)
 )
 
-// FromEnv returns the process-wide client, or nil when the console relay is not configured.
+// keyStamp identifies one version of the key file, so a rotated key is picked up without a restart.
+type keyStamp struct {
+	path string
+	size int64
+	mod  time.Time
+}
+
+// Configured reports whether this install is set up as an Athena console (ATHENA_CONSOLE_RELAY_URL and
+// ATHENA_CONSOLE_RELAY_KEY_FILE both set). A configured install never acts on a mirror row with its own sign-in, even
+// while the relay client cannot be built (FromEnv nil): those requests fail instead.
+func Configured() bool {
+	return strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_RELAY_URL")) != "" &&
+		strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_RELAY_KEY_FILE")) != ""
+}
+
+// FromEnv returns the relay client, or nil when the relay is not configured or its key file cannot be read yet. A
+// failed read is not cached (the next call tries again), and a changed key file (size or mtime) is re-read.
 func FromEnv() *Client {
-	once.Do(func() {
-		url := strings.TrimRight(strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_RELAY_URL")), "/")
-		keyFile := strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_RELAY_KEY_FILE"))
-		if url == "" || keyFile == "" {
-			return
+	if !Configured() {
+		return nil
+	}
+	url := strings.TrimRight(strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_RELAY_URL")), "/")
+	keyFile := strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_RELAY_KEY_FILE"))
+	mu.Lock()
+	defer mu.Unlock()
+	st, err := os.Stat(keyFile)
+	if err == nil {
+		stamp := keyStamp{path: keyFile, size: st.Size(), mod: st.ModTime()}
+		if shared != nil && stamp == seen && shared.URL == url {
+			return shared
 		}
-		raw, err := os.ReadFile(keyFile)
-		if err != nil || strings.TrimSpace(string(raw)) == "" {
-			return
+		raw, readErr := os.ReadFile(keyFile)
+		if key := strings.TrimSpace(string(raw)); readErr == nil && key != "" {
+			shared, seen = &Client{URL: url, Key: key, HTTP: &http.Client{Timeout: 45 * time.Second}}, stamp
+			return shared
 		}
-		shared = &Client{URL: url, Key: strings.TrimSpace(string(raw)), HTTP: &http.Client{Timeout: 45 * time.Second}}
-	})
-	return shared
+	}
+	shared = nil
+	if time.Since(warned) > time.Minute {
+		warned = time.Now()
+		slog.Error("athena_console_relay_key_unreadable", "key_file_set", keyFile != "")
+	}
+	return nil
 }
 
 // Slot returns the token service's account index for a mirrored row (extra.athena_slot "aN"), or false.
@@ -159,13 +190,16 @@ func String(m map[string]any, key string) string {
 // ResetApplied reports whether the token service's reset answer means one reset was redeemed. The token service passes
 // the consume reply's own code through (or the HTTP status when the reply has none), "http_<status>" when the provider
 // refused, and the error's class name when it could not reach it. Like upstream's ResetCredit, any successful reply
-// counts except the code "no_credit".
+// counts except the code "no_credit"; a status given as a number (or a numeric string) counts only when it is 2xx.
 func ResetApplied(out map[string]any) bool {
 	switch v := out["result"].(type) {
 	case float64:
 		return v >= 200 && v < 300
 	case string:
 		c := strings.ToLower(strings.TrimSpace(v))
+		if n, err := strconv.Atoi(c); err == nil {
+			return n >= 200 && n < 300
+		}
 		return c != "" && c != "no_credit" && !strings.HasPrefix(c, "http_") &&
 			!strings.HasSuffix(c, "error") && !strings.Contains(c, "timeout")
 	}

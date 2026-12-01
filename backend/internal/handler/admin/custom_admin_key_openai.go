@@ -75,6 +75,18 @@ func (h *OpenAIOAuthHandler) scopedOpenAIQuota(c *gin.Context, refresh bool) {
 	if !h.scopedOpenAIAllowed(c, id, "openai.quota.read", true) {
 		return
 	}
+	// OC-466: an Athena mirror row answers from the token service for scoped admins too (filtered like any answer).
+	if usage, mirror, ok := h.athenaConsoleMirrorUsage(c, id); mirror {
+		if ok {
+			safe := h.scopedQuotaDTO(c, id, usage)
+			if refresh {
+				response.Success(c, h.athenaConsoleRefreshResponse(c, id, safe))
+			} else {
+				response.Success(c, safe)
+			}
+		}
+		return
+	}
 	if h.quotaService == nil {
 		response.Error(c, 503, "账户额度服务不可用")
 		return

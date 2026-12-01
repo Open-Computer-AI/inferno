@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 )
 
@@ -28,8 +29,8 @@ func TestSlot(t *testing.T) {
 }
 
 func TestResetApplied(t *testing.T) {
-	yes := []any{"ok", "redeemed", "success", float64(200)}
-	no := []any{"no_credit", "http_403", "URLError", "TimeoutError", "", float64(500), nil}
+	yes := []any{"ok", "redeemed", "success", float64(200), "200", "204"}
+	no := []any{"no_credit", "http_403", "URLError", "TimeoutError", "", float64(500), nil, "429", "500", " 401 "}
 	for _, v := range yes {
 		if !ResetApplied(map[string]any{"result": v}) {
 			t.Fatalf("%v should count as applied", v)
@@ -75,5 +76,33 @@ func TestClientSendsKeyAndOnlyTheBoolean(t *testing.T) {
 	}
 	if len(gotBody) != 1 || gotBody["in_rotation"] != true {
 		t.Fatalf("body: %v", gotBody)
+	}
+}
+
+// A key file that appears (or changes) after start is picked up without a restart; a missing one is not cached.
+func TestFromEnvRetriesAndPicksUpARotatedKey(t *testing.T) {
+	dir := t.TempDir()
+	key := dir + "/k"
+	t.Setenv("ATHENA_CONSOLE_RELAY_URL", "http://relay.test/")
+	t.Setenv("ATHENA_CONSOLE_RELAY_KEY_FILE", key)
+	if !Configured() || FromEnv() != nil {
+		t.Fatal("no key file yet: configured, but no client")
+	}
+	if err := os.WriteFile(key, []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := FromEnv()
+	if c == nil || c.Key != "one" || c.URL != "http://relay.test" {
+		t.Fatalf("key file appeared: client %+v", c)
+	}
+	if err := os.WriteFile(key, []byte("second"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c = FromEnv(); c == nil || c.Key != "second" {
+		t.Fatalf("rotated key not picked up: %+v", c)
+	}
+	t.Setenv("ATHENA_CONSOLE_RELAY_URL", "")
+	if Configured() || FromEnv() != nil {
+		t.Fatal("unset URL = not a console")
 	}
 }

@@ -1,7 +1,10 @@
+//go:build unit
+
 package admin
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -76,7 +79,8 @@ func TestAthenaConsoleQuotaReportsBankedResets(t *testing.T) {
 	stub := newStubAdminService()
 	mirror(stub)
 	withRelay(t, fakeRelay(t, &calls, "ok"))
-	h := &OpenAIOAuthHandler{adminService: stub}
+	quota := &openAIQuotaWorkflowStub{}
+	h := &OpenAIOAuthHandler{adminService: stub, quotaService: quota}
 	c, rec := ginCtx()
 	if !h.athenaConsoleQuota(c, 7, true) {
 		t.Fatal("mirror row not handled")
@@ -87,8 +91,20 @@ func TestAthenaConsoleQuotaReportsBankedResets(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.Data.RateLimitResetCredits == nil || out.Data.RateLimitResetCredits.AvailableCount != 2 || !out.Data.CachePersisted {
-		t.Fatalf("body: %s", rec.Body.String())
+	if out.Data.RateLimitResetCredits == nil || out.Data.RateLimitResetCredits.AvailableCount != 2 || !out.Data.CachePersisted ||
+		!out.Data.CreditsCachePersisted || quota.cacheCalls != 1 || quota.creditsCacheCalls != 1 || quota.queryCalls != 0 {
+		t.Fatalf("snapshot must really be saved (and no local usage query): body %s quota %+v", rec.Body.String(), quota)
+	}
+	// Without a quota service nothing is saved, so the answer must not claim it was.
+	h = &OpenAIOAuthHandler{adminService: stub}
+	c, rec = ginCtx()
+	if !h.athenaConsoleQuota(c, 7, true) {
+		t.Fatal("mirror row not handled")
+	}
+	out.Data = openAIQuotaRefreshResponse{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out.Data.CachePersisted || out.Data.CreditsCachePersisted {
+		t.Fatalf("claimed a save that did not happen: %s", rec.Body.String())
 	}
 }
 
@@ -97,13 +113,30 @@ func TestAthenaConsoleResetGoesToTheTokenService(t *testing.T) {
 	stub := newStubAdminService()
 	mirror(stub)
 	withRelay(t, fakeRelay(t, &calls, "ok"))
-	h := &OpenAIOAuthHandler{adminService: stub}
+	rec0 := &openAIAccountStateRecovererStub{}
+	h := &OpenAIOAuthHandler{adminService: stub, rateLimitService: rec0}
 	c, rec := ginCtx()
 	if !h.athenaConsoleReset(c, 7) || rec.Code != http.StatusOK {
 		t.Fatalf("reset: %d %s", rec.Code, rec.Body.String())
 	}
 	if calls[0].path != "/account/3/reset" {
 		t.Fatalf("calls: %v", calls)
+	}
+	var out struct {
+		Data openAIQuotaResetResponse `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if rec0.calls != 1 || rec0.accountID != 7 || rec0.lastOptions.InvalidateToken || !out.Data.AccountStateRecovered || out.Data.WarningCode != "" {
+		t.Fatalf("local state must be cleared without token invalidation: %+v %s", rec0, rec.Body.String())
+	}
+	// Recovery failing: the reset happened, but the answer must not say the row recovered.
+	rec0.err = errors.New("db down")
+	c, rec = ginCtx()
+	_ = h.athenaConsoleReset(c, 7)
+	out.Data = openAIQuotaResetResponse{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out.Data.AccountStateRecovered || out.Data.WarningCode != service.OpenAIQuotaResetWarningAccountRecoveryFailed {
+		t.Fatalf("recovery failure hidden: %s", rec.Body.String())
 	}
 
 	calls = nil
@@ -124,5 +157,88 @@ func TestAthenaConsoleRotationSendsTheBoolean(t *testing.T) {
 	mirrorRow, handled := h.athenaConsoleRotation(c, 7, false)
 	if !mirrorRow || handled || len(calls) != 1 || calls[0].path != "/account/3/rotation" || calls[0].body["in_rotation"] != false {
 		t.Fatalf("mirror=%v handled=%v calls=%v", mirrorRow, handled, calls)
+	}
+}
+
+func withConfigured(t *testing.T, on bool) {
+	t.Helper()
+	old := athenaConsoleConfigured
+	athenaConsoleConfigured = func() bool { return on }
+	t.Cleanup(func() { athenaConsoleConfigured = old })
+}
+
+// A configured console whose key cannot be read must fail a mirror row, never fall back to upstream's own sign-in.
+func TestAthenaConsoleConfiguredButRelayDownFailsClosed(t *testing.T) {
+	stub := newStubAdminService()
+	mirror(stub)
+	withRelay(t, nil)
+	withConfigured(t, true)
+	h := &OpenAIOAuthHandler{adminService: stub}
+	c, rec := ginCtx()
+	if !h.athenaConsoleReset(c, 7) || rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("reset must be refused with 503, got handled=%d %s", rec.Code, rec.Body.String())
+	}
+	c, rec = ginCtx()
+	if !h.athenaConsoleQuota(c, 7, false) || rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("quota must be refused with 503, got %d", rec.Code)
+	}
+	a := &AccountHandler{adminService: stub}
+	c, rec = ginCtx()
+	if m, handled := a.athenaConsoleRotation(c, 7, false); !m || !handled || rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("rotation must be refused: mirror=%v handled=%v %d", m, handled, rec.Code)
+	}
+	// A normal row on the same install keeps upstream's path.
+	plain := newStubAdminService()
+	h = &OpenAIOAuthHandler{adminService: plain}
+	c, _ = ginCtx()
+	if h.athenaConsoleReset(c, 7) {
+		t.Fatal("a normal row must take upstream's path")
+	}
+}
+
+// The relay's own 401/403 must not reach the admin UI as 401/403 (its interceptor would log the operator out).
+func TestAthenaConsoleRelayAuthErrorsBecome502(t *testing.T) {
+	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(code)
+			_, _ = w.Write([]byte(`{"error":"bad console key"}`))
+		}))
+		stub := newStubAdminService()
+		mirror(stub)
+		withRelay(t, &athenaconsole.Client{URL: srv.URL, Key: "k", HTTP: srv.Client()})
+		h := &OpenAIOAuthHandler{adminService: stub}
+		c, rec := ginCtx()
+		_ = h.athenaConsoleQuota(c, 7, false)
+		srv.Close()
+		if rec.Code != http.StatusBadGateway {
+			t.Fatalf("relay %d answered %d, want 502", code, rec.Code)
+		}
+	}
+}
+
+func TestAthenaConsoleBulkPauseRefusesMirrorRows(t *testing.T) {
+	var calls []relayCall
+	stub := newStubAdminService()
+	mirror(stub)
+	withRelay(t, fakeRelay(t, &calls, "ok"))
+	h := &AccountHandler{adminService: stub}
+	c, rec := ginCtx()
+	if !h.athenaConsoleBulkSchedulable(c, []int64{7}, false) || rec.Code != http.StatusConflict || len(calls) != 0 {
+		t.Fatalf("bulk pause of a mirror row must be refused: %d calls=%v", rec.Code, calls)
+	}
+	c, rec = ginCtx()
+	if !h.athenaConsoleBulkSchedulable(c, nil, true) || rec.Code != http.StatusConflict {
+		t.Fatalf("bulk pause by filter must be refused on a console: %d", rec.Code)
+	}
+	plain := &AccountHandler{adminService: newStubAdminService()}
+	c, _ = ginCtx()
+	if plain.athenaConsoleBulkSchedulable(c, []int64{7}, false) {
+		t.Fatal("normal rows must keep the bulk path")
+	}
+	withRelay(t, nil)
+	withConfigured(t, false)
+	c, _ = ginCtx()
+	if h.athenaConsoleBulkSchedulable(c, []int64{7}, true) {
+		t.Fatal("an install that is not a console keeps upstream's bulk path exactly")
 	}
 }

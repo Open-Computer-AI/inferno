@@ -2397,6 +2397,9 @@ func (h *AccountHandler) BulkUpdate(c *gin.Context) {
 		response.BadRequest(c, "No updates provided")
 		return
 	}
+	if req.Schedulable != nil && h.athenaConsoleBulkSchedulable(c, req.AccountIDs, req.Filters != nil) { // OC-466
+		return
+	}
 
 	result, err := h.adminService.BulkUpdateAccounts(c.Request.Context(), &service.BulkUpdateAccountsInput{
 		AccountIDs:            req.AccountIDs,
