@@ -20,8 +20,11 @@ describe('CreateAccountModal: console platform list', () => {
     expect(src).toContain(`v-if="${"['anthropic', 'openai', 'gemini', 'antigravity', 'grok'].some(isPlatformVisible)"}"`)
     expect(src).toContain(`v-if="${"['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline'].some(isPlatformVisible)"}"`)
   })
-  it('opens on a platform the console offers', () => {
-    expect(src).toMatch(/platform: defaultVisiblePlatform\(\) as AccountPlatform,/)
-    expect(src).toMatch(/form\.platform = defaultVisiblePlatform\(\)\n {2}form\.type = 'oauth'/)
+  it('opens on a platform the console offers, through the same path as a click', () => {
+    // The platform watcher sets the base URL and per-platform defaults (Grok: concurrency 1) only on a CHANGE, so the
+    // form keeps upstream's Anthropic start/reset and switches by assignment when the dialog opens on a hidden one.
+    expect(src).toContain("  platform: 'anthropic' as AccountPlatform,")
+    expect(src).toMatch(/form\.platform = 'anthropic'\n {2}form\.type = 'oauth'/)
+    expect(src).toMatch(/watch\(\s*\(\) => props\.show,\s*\(show\) => \{\s*if \(show && !isPlatformVisible\(form\.platform\)\) form\.platform = defaultVisiblePlatform\(\)\s*\},\s*\{ immediate: true \}\s*\)/)
   })
 })
