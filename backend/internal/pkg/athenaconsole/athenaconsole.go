@@ -27,6 +27,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Client talks to the console relay.
@@ -183,7 +185,13 @@ func ResetApplied(out map[string]any) bool {
 	case float64:
 		return v >= 200 && v < 300
 	case string:
-		c := strings.ToLower(strings.TrimSpace(v))
+		t := strings.TrimSpace(v)
+		// A capitalised result is a Python exception class name (the authority's redeem() returns type(error).__name__
+		// for OSError / ValueError, e.g. RemoteDisconnected when the connection drops mid-consume): never applied.
+		if r, _ := utf8.DecodeRuneInString(t); unicode.IsUpper(r) {
+			return false
+		}
+		c := strings.ToLower(t)
 		if n, err := strconv.Atoi(c); err == nil {
 			return n >= 200 && n < 300
 		}
