@@ -101,6 +101,19 @@ func TestFromEnvRetriesAndPicksUpARotatedKey(t *testing.T) {
 	if c = FromEnv(); c == nil || c.Key != "second" {
 		t.Fatalf("rotated key not picked up: %+v", c)
 	}
+	// Same length, rewritten at once (same size, possibly the same mtime): still picked up.
+	if err := os.WriteFile(key, []byte("third!"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c = FromEnv(); c == nil || c.Key != "third!" {
+		t.Fatalf("same-length rotation missed: %+v", c)
+	}
+	if err := os.Remove(key); err != nil {
+		t.Fatal(err)
+	}
+	if FromEnv() != nil {
+		t.Fatal("a key file that went away must fail closed")
+	}
 	t.Setenv("ATHENA_CONSOLE_RELAY_URL", "")
 	if Configured() || FromEnv() != nil {
 		t.Fatal("unset URL = not a console")

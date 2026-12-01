@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/adminaccess"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/athenaconsole"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -28,6 +30,12 @@ var (
 // instead of falling back to this install's own sign-in (it holds none for these accounts).
 var errAthenaConsoleRelayDown = errors.New("Athena console relay is not available (key file unreadable); nothing was changed")
 
+// athenaLookupError marks a failed account lookup so it is answered the way upstream answers it.
+type athenaLookupError struct{ err error }
+
+func (e athenaLookupError) Error() string { return e.err.Error() }
+func (e athenaLookupError) Unwrap() error { return e.err }
+
 // athenaConsoleRow says whether this row is an Athena mirror and, if so, returns the relay client and the token
 // service's account index. mirror=false: upstream's path. err!=nil: answer with the error (mirror or lookup unknown).
 func athenaConsoleRow(ctx context.Context, get func(context.Context, int64) (*service.Account, error), id int64) (client *athenaconsole.Client, slot int, mirror bool, err error) {
@@ -41,9 +49,9 @@ func athenaConsoleRow(ctx context.Context, get func(context.Context, int64) (*se
 			return nil, 0, false, nil
 		}
 		if getErr == nil {
-			getErr = fmt.Errorf("account %d not found", id)
+			getErr = service.ErrAccountNotFound
 		}
-		return nil, 0, false, getErr
+		return nil, 0, false, athenaLookupError{getErr}
 	}
 	slot, ok := athenaconsole.Slot(account.Extra)
 	if !ok {
@@ -84,6 +92,11 @@ func athenaConsoleError(c *gin.Context, err error) {
 	}
 	if errors.Is(err, errAthenaConsoleRelayDown) {
 		response.Error(c, http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	var lookup athenaLookupError
+	if errors.As(err, &lookup) {
+		response.ErrorFrom(c, lookup.err) // the account lookup's own answer (404, ...), as upstream gives it
 		return
 	}
 	response.Error(c, http.StatusBadGateway, err.Error())
@@ -160,18 +173,49 @@ func (h *OpenAIOAuthHandler) athenaConsoleReset(c *gin.Context, accountID int64)
 	resp := openAIQuotaResetResponse{
 		OpenAIQuotaResetResult: service.OpenAIQuotaResetResult{Code: fmt.Sprint(out["result"]), WindowsReset: 1},
 	}
+	// The reset is spent: finish the local follow-up even if the admin's request goes away (upstream's post-process
+	// context).
+	ctx, cancel := openAIQuotaResetPostProcessContext(c.Request.Context())
+	defer cancel()
 	if h.rateLimitService != nil {
-		if _, recErr := h.rateLimitService.RecoverAccountState(c.Request.Context(), accountID, service.AccountRecoveryOptions{}); recErr == nil {
+		if _, recErr := h.rateLimitService.RecoverAccountState(ctx, accountID, service.AccountRecoveryOptions{}); recErr == nil {
 			resp.AccountStateRecovered = true
 		}
 	}
 	if !resp.AccountStateRecovered {
 		resp.WarningCode = service.OpenAIQuotaResetWarningAccountRecoveryFailed
 	}
-	if usage, err := athenaConsoleUsage(c.Request.Context(), client, slot); err == nil {
+	usage, usageErr := athenaConsoleUsage(ctx, client, slot)
+	switch {
+	case usageErr != nil || h.quotaService == nil:
+		if resp.WarningCode == "" {
+			resp.WarningCode = service.OpenAIQuotaResetWarningCacheRefreshFailed
+		}
+		if usageErr == nil {
+			resp.Quota = usage // shown, but not saved: CacheRefreshed stays false
+		}
+	case h.quotaService.CachePostResetSnapshot(ctx, accountID, usage) != nil:
+		resp.Quota = usage
+		if resp.WarningCode == "" {
+			resp.WarningCode = service.OpenAIQuotaResetWarningCacheRefreshFailed
+		}
+	default:
 		resp.Quota, resp.CacheRefreshed = usage, true
-	} else if resp.WarningCode == "" {
-		resp.WarningCode = service.OpenAIQuotaResetWarningCacheRefreshFailed
+	}
+	if h.adminService != nil {
+		if account, err := h.adminService.GetAccount(ctx, accountID); err == nil && account != nil {
+			resp.Account = dto.AccountFromService(account)
+		} else if resp.WarningCode == "" {
+			resp.WarningCode = service.OpenAIQuotaResetWarningAccountRefreshFailed
+		}
+	}
+	if adminaccess.RestrictedFromContext(c.Request.Context()) != nil { // the same filter as upstream's ResetQuota
+		if h.scopedOpenAIHasPermission(c, accountID, "openai.quota.read", true) {
+			resp.Quota = h.scopedQuotaDTO(c, accountID, resp.Quota)
+		} else {
+			resp.Quota = nil
+		}
+		resp.Account = nil
 	}
 	response.Success(c, resp)
 	return true
@@ -216,14 +260,17 @@ func (h *AccountHandler) athenaConsoleBulkSchedulable(c *gin.Context, ids []int6
 		response.Error(c, http.StatusConflict, "Pause/Resume by filter is off on the Athena console: select the rows, or use each row's own button")
 		return true
 	}
-	for _, id := range ids {
-		_, _, mirror, err := athenaConsoleRow(c.Request.Context(), h.adminService.GetAccount, id)
-		if err != nil && !mirror {
-			athenaConsoleError(c, err)
-			return true
+	accounts, err := h.adminService.GetAccountsByIDs(c.Request.Context(), ids)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return true
+	}
+	for _, a := range accounts { // ids not found are left to the bulk service, which reports them per id
+		if a == nil {
+			continue
 		}
-		if mirror {
-			response.Error(c, http.StatusConflict, fmt.Sprintf("account %d is an Athena token-service account: pause or resume it with its own button", id))
+		if _, mirror := athenaconsole.Slot(a.Extra); mirror {
+			response.Error(c, http.StatusConflict, fmt.Sprintf("account %d is an Athena token-service account: pause or resume it with its own button", a.ID))
 			return true
 		}
 	}

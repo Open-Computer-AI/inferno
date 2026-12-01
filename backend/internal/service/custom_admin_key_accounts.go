@@ -12,6 +12,7 @@ import (
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/adminaccess"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/athenaconsole"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 )
@@ -249,6 +250,12 @@ func (s *adminServiceImpl) ScopedAdminWrite(ctx context.Context, id int64, actio
 		if len(shadows) > 0 {
 			return nil, infraerrors.Forbidden("SCOPED_ACCOUNT_FORBIDDEN", "请由完整管理员管理关联影子账户")
 		}
+		// Athena (OC-466): on a console install, a mirrored token-service row keeps its rotation on the token service;
+		// a scoped key flipping only the local flag would leave the two disagreeing. Checked after scope, so an
+		// out-of-scope id still reads as not found.
+		if e := scopedAthenaMirrorGuard(fields, a); e != nil {
+			return nil, e
+		}
 
 		if run != nil {
 			return run(txctx, a)
@@ -403,4 +410,16 @@ func (s *adminServiceImpl) scopedAdminCreateTransaction(ctx context.Context, inp
 		repo.ScopedAdminCommitted(ctx, account.ID, false)
 	}
 	return account, nil
+}
+
+// scopedAthenaMirrorGuard refuses a scoped schedulable change on a mirrored token-service row of a configured Athena
+// console (OC-466). nil everywhere else, including every install without the console relay.
+func scopedAthenaMirrorGuard(fields map[string]json.RawMessage, a *Account) error {
+	if _, ok := fields["schedulable"]; !ok || a == nil || !athenaconsole.Configured() {
+		return nil
+	}
+	if _, mirror := athenaconsole.Slot(a.Extra); mirror {
+		return infraerrors.Conflict("ATHENA_CONSOLE_MIRROR", "Athena token-service account: pause or resume it with its own button as a full admin")
+	}
+	return nil
 }

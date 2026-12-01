@@ -39,17 +39,9 @@ type Client struct {
 var (
 	mu     sync.Mutex
 	shared *Client
-	seen   keyStamp
 	warned time.Time
 	slotRe = regexp.MustCompile(`^a(\d{1,3})$`)
 )
-
-// keyStamp identifies one version of the key file, so a rotated key is picked up without a restart.
-type keyStamp struct {
-	path string
-	size int64
-	mod  time.Time
-}
 
 // Configured reports whether this install is set up as an Athena console (ATHENA_CONSOLE_RELAY_URL and
 // ATHENA_CONSOLE_RELAY_KEY_FILE both set). A configured install never acts on a mirror row with its own sign-in, even
@@ -59,32 +51,27 @@ func Configured() bool {
 		strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_RELAY_KEY_FILE")) != ""
 }
 
-// FromEnv returns the relay client, or nil when the relay is not configured or its key file cannot be read yet. A
-// failed read is not cached (the next call tries again), and a changed key file (size or mtime) is re-read.
+// FromEnv returns the relay client, or nil when the relay is not configured or its key file cannot be read yet. The key
+// file is read on every call (it is a few bytes), so a failed read is never cached and a rotated key is used at once.
 func FromEnv() *Client {
 	if !Configured() {
 		return nil
 	}
 	url := strings.TrimRight(strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_RELAY_URL")), "/")
-	keyFile := strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_RELAY_KEY_FILE"))
+	raw, err := os.ReadFile(strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_RELAY_KEY_FILE")))
+	key := strings.TrimSpace(string(raw))
 	mu.Lock()
 	defer mu.Unlock()
-	st, err := os.Stat(keyFile)
-	if err == nil {
-		stamp := keyStamp{path: keyFile, size: st.Size(), mod: st.ModTime()}
-		if shared != nil && stamp == seen && shared.URL == url {
-			return shared
+	if err == nil && key != "" {
+		if shared == nil || shared.Key != key || shared.URL != url {
+			shared = &Client{URL: url, Key: key, HTTP: &http.Client{Timeout: 45 * time.Second}}
 		}
-		raw, readErr := os.ReadFile(keyFile)
-		if key := strings.TrimSpace(string(raw)); readErr == nil && key != "" {
-			shared, seen = &Client{URL: url, Key: key, HTTP: &http.Client{Timeout: 45 * time.Second}}, stamp
-			return shared
-		}
+		return shared
 	}
 	shared = nil
 	if time.Since(warned) > time.Minute {
 		warned = time.Now()
-		slog.Error("athena_console_relay_key_unreadable", "key_file_set", keyFile != "")
+		slog.Error("athena_console_relay_key_unreadable", "empty", err == nil)
 	}
 	return nil
 }

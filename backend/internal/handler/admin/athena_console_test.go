@@ -3,6 +3,7 @@
 package admin
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -114,7 +115,7 @@ func TestAthenaConsoleResetGoesToTheTokenService(t *testing.T) {
 	mirror(stub)
 	withRelay(t, fakeRelay(t, &calls, "ok"))
 	rec0 := &openAIAccountStateRecovererStub{}
-	h := &OpenAIOAuthHandler{adminService: stub, rateLimitService: rec0}
+	h := &OpenAIOAuthHandler{adminService: stub, rateLimitService: rec0, quotaService: &openAIQuotaWorkflowStub{}}
 	c, rec := ginCtx()
 	if !h.athenaConsoleReset(c, 7) || rec.Code != http.StatusOK {
 		t.Fatalf("reset: %d %s", rec.Code, rec.Body.String())
@@ -221,7 +222,7 @@ func TestAthenaConsoleBulkPauseRefusesMirrorRows(t *testing.T) {
 	stub := newStubAdminService()
 	mirror(stub)
 	withRelay(t, fakeRelay(t, &calls, "ok"))
-	h := &AccountHandler{adminService: stub}
+	h := &AccountHandler{adminService: bulkStub{stub}}
 	c, rec := ginCtx()
 	if !h.athenaConsoleBulkSchedulable(c, []int64{7}, false) || rec.Code != http.StatusConflict || len(calls) != 0 {
 		t.Fatalf("bulk pause of a mirror row must be refused: %d calls=%v", rec.Code, calls)
@@ -240,5 +241,66 @@ func TestAthenaConsoleBulkPauseRefusesMirrorRows(t *testing.T) {
 	c, _ = ginCtx()
 	if h.athenaConsoleBulkSchedulable(c, []int64{7}, true) {
 		t.Fatal("an install that is not a console keeps upstream's bulk path exactly")
+	}
+}
+
+// bulkStub returns the configured row from the batch lookup too (the shared stub always returns plain rows).
+type bulkStub struct{ *stubAdminService }
+
+func (s bulkStub) GetAccountsByIDs(ctx context.Context, ids []int64) ([]*service.Account, error) {
+	out := []*service.Account{}
+	for _, id := range ids {
+		a, _ := s.GetAccount(ctx, id)
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func TestAthenaConsoleResetSavesSnapshotAndReturnsAccount(t *testing.T) {
+	var calls []relayCall
+	stub := newStubAdminService()
+	mirror(stub)
+	withRelay(t, fakeRelay(t, &calls, "ok"))
+	quota := &openAIQuotaWorkflowStub{}
+	h := &OpenAIOAuthHandler{adminService: stub, quotaService: quota, rateLimitService: &openAIAccountStateRecovererStub{}}
+	c, rec := ginCtx()
+	_ = h.athenaConsoleReset(c, 7)
+	var out struct {
+		Data openAIQuotaResetResponse `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if !out.Data.CacheRefreshed || quota.cacheCalls != 1 || out.Data.Account == nil || out.Data.Quota == nil {
+		t.Fatalf("snapshot saved + account returned expected: %s quota %+v", rec.Body.String(), quota)
+	}
+	// The save failing: the answer must not claim it.
+	quota.cacheErr = errors.New("db down")
+	c, rec = ginCtx()
+	_ = h.athenaConsoleReset(c, 7)
+	out.Data = openAIQuotaResetResponse{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out.Data.CacheRefreshed || out.Data.WarningCode != service.OpenAIQuotaResetWarningCacheRefreshFailed {
+		t.Fatalf("failed save reported as saved: %s", rec.Body.String())
+	}
+}
+
+func TestAthenaConsoleLookupErrorsKeepUpstreamCodes(t *testing.T) {
+	var calls []relayCall
+	withRelay(t, fakeRelay(t, &calls, "ok"))
+	h := &OpenAIOAuthHandler{adminService: &openAIResetAdminServiceStub{err: service.ErrAccountNotFound}}
+	c, rec := ginCtx()
+	if !h.athenaConsoleQuota(c, 404, false) || rec.Code != http.StatusNotFound || len(calls) != 0 {
+		t.Fatalf("missing account on a console: want 404, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAthenaConsoleBulkPauseUsesOneBatchLookup(t *testing.T) {
+	var calls []relayCall
+	stub := newStubAdminService()
+	mirror(stub)
+	withRelay(t, fakeRelay(t, &calls, "ok"))
+	h := &AccountHandler{adminService: bulkStub{stub}}
+	c, rec := ginCtx()
+	if !h.athenaConsoleBulkSchedulable(c, []int64{5, 7}, false) || rec.Code != http.StatusConflict {
+		t.Fatalf("a mirror in the batch must be refused: %d", rec.Code)
 	}
 }
