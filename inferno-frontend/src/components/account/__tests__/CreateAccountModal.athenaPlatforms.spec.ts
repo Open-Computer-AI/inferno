@@ -11,7 +11,9 @@ const PLATFORMS = ['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi
 describe('CreateAccountModal: console platform list', () => {
   it('guards each of the 12 platform buttons', () => {
     for (const p of PLATFORMS) {
-      expect(src, p).toMatch(new RegExp(`<button\\s+v-if="isPlatformVisible\\('${p}'\\)"\\s+type="button"\\s+@click="[^"]*'${p}'`))
+      // OpenCode's button calls selectOpenCodeGoPlatform() with no argument; every other button names its platform.
+      const click = p === 'opencode_go' ? 'selectOpenCodeGoPlatform\\(\\)' : `[^"]*'${p}'`
+      expect(src, p).toMatch(new RegExp(`<button\\s+v-if="isPlatformVisible\\('${p}'\\)"\\s+type="button"\\s+@click="${click}`))
     }
   })
   it('hides a whole row when none of its platforms is offered', () => {
