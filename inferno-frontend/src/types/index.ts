@@ -249,6 +249,8 @@ export interface PublicSettings {
   table_default_page_size: number
   table_page_size_options: number[]
   custom_menu_items: CustomMenuItem[]
+  /** OC-482: platforms the console offers for new accounts (ATHENA_CONSOLE_PLATFORMS); absent = all. */
+  athena_console_platforms?: string[]
   custom_endpoints: CustomEndpoint[]
   linuxdo_oauth_enabled: boolean
   dingtalk_oauth_enabled?: boolean
