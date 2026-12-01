@@ -292,3 +292,24 @@ func TestAthenaConsoleBulkPauseUsesOneBatchLookup(t *testing.T) {
 		t.Fatalf("a mirror in the batch must be refused: %d", rec.Code)
 	}
 }
+
+// A reset spends a banked credit on the token service. If the admin's request goes away mid-call (tab closed, proxy
+// cut), the spend must still reach the relay and finish: otherwise the admin sees an error for a reset that may have been
+// redeemed, presses again, and a second credit is spent (main-loop review of OC-481).
+func TestAthenaConsoleResetIsNotCancelledWithTheRequest(t *testing.T) {
+	var calls []relayCall
+	stub := newStubAdminService()
+	mirror(stub)
+	withRelay(t, fakeRelay(t, &calls, "ok"))
+	h := &OpenAIOAuthHandler{adminService: stub, rateLimitService: &openAIAccountStateRecovererStub{}, quotaService: &openAIQuotaWorkflowStub{}}
+	c, rec := ginCtx()
+	ctx, cancel := context.WithCancel(c.Request.Context())
+	cancel()
+	c.Request = c.Request.WithContext(ctx)
+	if !h.athenaConsoleReset(c, 7) || rec.Code != http.StatusOK {
+		t.Fatalf("reset with a cancelled request: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(calls) == 0 || calls[0].path != "/account/3/reset" {
+		t.Fatalf("the reset never reached the token service: %v", calls)
+	}
+}
