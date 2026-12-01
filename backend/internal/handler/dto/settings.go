@@ -451,6 +451,9 @@ type PublicSettings struct {
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
+
+	// Athena (OC-482): platforms the console offers; omitted when ATHENA_CONSOLE_PLATFORMS is unset (every platform).
+	AthenaConsolePlatforms []string `json:"athena_console_platforms,omitempty"`
 }
 
 type LoginAgreementDocument struct {
