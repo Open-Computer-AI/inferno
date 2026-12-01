@@ -26,6 +26,9 @@ var (
 	athenaConsoleConfigured = athenaconsole.Configured
 )
 
+// athenaConsoleSpendTimeout bounds a reset on the token service (its redeem call is 15 s, plus a usage re-read).
+const athenaConsoleSpendTimeout = 45 * time.Second
+
 // errAthenaConsoleRelayDown: a configured console whose relay client cannot be built yet. A mirror row then fails
 // instead of falling back to this install's own sign-in (it holds none for these accounts).
 var errAthenaConsoleRelayDown = errors.New("Athena console relay is not available (key file unreadable); nothing was changed")
@@ -158,7 +161,12 @@ func (h *OpenAIOAuthHandler) athenaConsoleReset(c *gin.Context, accountID int64)
 	if !mirror {
 		return false
 	}
-	out, err := client.Reset(c.Request.Context(), slot)
+	// The spend is not tied to the admin's request: a tab closed or a proxy cut mid-call must not leave a reset that the
+	// token service may have redeemed reported as an error (a second press would spend another credit). Bounded by the
+	// relay client's own timeout.
+	spendCtx, cancelSpend := context.WithTimeout(context.WithoutCancel(c.Request.Context()), athenaConsoleSpendTimeout)
+	out, err := client.Reset(spendCtx, slot)
+	cancelSpend()
 	if err != nil {
 		athenaConsoleError(c, err)
 		return true
