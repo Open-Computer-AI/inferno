@@ -218,6 +218,8 @@ export interface LoginAgreementDocument {
 }
 
 export interface PublicSettings {
+  /** Athena (OC-482): platforms the console offers; absent = every platform. */
+  athena_console_platforms?: string[]
   registration_enabled: boolean
   email_verify_enabled: boolean
   force_email_on_third_party_signup: boolean
