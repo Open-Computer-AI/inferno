@@ -21,6 +21,12 @@ describe('CreateAccountModal: console platform list', () => {
     expect(src).toContain(`v-if="${"['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline'].some(isPlatformVisible)"}"`)
   })
   it('opens on a platform the console offers, through the same path as a click', () => {
+    // Registered AFTER the platform watcher: with immediate, an earlier registration would assign before that watcher
+    // exists, and it would then never see the change.
+    const platformWatcher = src.indexOf('// Reset platform-specific settings when platform changes')
+    const openWatcher = src.indexOf('if (show && !isPlatformVisible(form.platform))')
+    expect(platformWatcher).toBeGreaterThan(0)
+    expect(openWatcher).toBeGreaterThan(platformWatcher)
     // The platform watcher sets the base URL and per-platform defaults (Grok: concurrency 1) only on a CHANGE, so the
     // form keeps upstream's Anthropic start/reset and switches by assignment when the dialog opens on a hidden one.
     expect(src).toContain("  platform: 'anthropic' as AccountPlatform,")
