@@ -147,6 +147,8 @@ var oauthMountedRoutes = []mountRoute{
 	{http.MethodPost, "/chat/completions"},
 	{http.MethodPost, "/embeddings"},
 	{http.MethodGet, "/models"},
+	{http.MethodGet, "/v1/models/:model"},
+	{http.MethodGet, "/models/:model"},
 }
 
 // oauthUnmountedRoutes is the declared boundary. These are other platforms'
