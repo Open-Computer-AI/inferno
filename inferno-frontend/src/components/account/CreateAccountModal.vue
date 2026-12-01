@@ -70,8 +70,9 @@
       <!-- Platform Selection - Segmented Control Style -->
       <div>
         <label class="input-label">{{ t('admin.accounts.platform') }}</label>
-        <div class="mt-2 flex flex-wrap rounded-lg bg-gray-100 p-1 dark:bg-dark-700" data-tour="account-form-platform">
+        <div v-if="['anthropic', 'openai', 'gemini', 'antigravity', 'grok'].some(isPlatformVisible)" class="mt-2 flex flex-wrap rounded-lg bg-gray-100 p-1 dark:bg-dark-700" data-tour="account-form-platform">
           <button
+            v-if="isPlatformVisible('anthropic')"
             type="button"
             @click="form.platform = 'anthropic'"
             :class="[
@@ -85,6 +86,7 @@
             Anthropic
           </button>
           <button
+            v-if="isPlatformVisible('openai')"
             type="button"
             @click="form.platform = 'openai'"
             :class="[
@@ -110,6 +112,7 @@
             OpenAI
           </button>
           <button
+            v-if="isPlatformVisible('gemini')"
             type="button"
             @click="form.platform = 'gemini'"
             :class="[
@@ -135,6 +138,7 @@
             Gemini
           </button>
           <button
+            v-if="isPlatformVisible('antigravity')"
             type="button"
             @click="form.platform = 'antigravity'"
             :class="[
@@ -148,6 +152,7 @@
             Antigravity
           </button>
           <button
+            v-if="isPlatformVisible('grok')"
             type="button"
             @click="form.platform = 'grok'"
             :class="[
@@ -162,8 +167,9 @@
           </button>
         </div>
         <!-- Multi-protocol providers: Kimi / Zhipu GLM / DeepSeek / MiniMax / OpenCode -->
-        <div class="mt-2 flex flex-wrap rounded-lg bg-gray-100 p-1 dark:bg-dark-700">
+        <div v-if="['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline'].some(isPlatformVisible)" class="mt-2 flex flex-wrap rounded-lg bg-gray-100 p-1 dark:bg-dark-700">
           <button
+            v-if="isPlatformVisible('kimi')"
             type="button"
             @click="selectCNPlatform('kimi')"
             :class="[
@@ -177,6 +183,7 @@
             Kimi
           </button>
           <button
+            v-if="isPlatformVisible('zhipu')"
             type="button"
             @click="selectCNPlatform('zhipu')"
             :class="[
@@ -190,6 +197,7 @@
             Zhipu GLM
           </button>
           <button
+            v-if="isPlatformVisible('deepseek')"
             type="button"
             @click="selectCNPlatform('deepseek')"
             :class="[
@@ -203,6 +211,7 @@
             DeepSeek
           </button>
           <button
+            v-if="isPlatformVisible('minimax')"
             type="button"
             @click="selectCNPlatform('minimax')"
             :class="[
@@ -216,6 +225,7 @@
             MiniMax
           </button>
           <button
+            v-if="isPlatformVisible('opencode_go')"
             type="button"
             @click="selectOpenCodeGoPlatform()"
             :class="[
@@ -229,6 +239,7 @@
             OpenCode
           </button>
           <button
+            v-if="isPlatformVisible('command_code')"
             type="button"
             @click="selectProviderPlatform('command_code')"
             :aria-pressed="form.platform === 'command_code'"
@@ -237,6 +248,7 @@
             <PlatformIcon platform="command_code" size="sm" aria-hidden="true" /> Command Code
           </button>
           <button
+            v-if="isPlatformVisible('cline')"
             type="button"
             @click="selectProviderPlatform('cline')"
             :aria-pressed="form.platform === 'cline'"
@@ -3969,6 +3981,7 @@ import {
   isValidWildcardPattern
 } from '@/composables/useModelWhitelist'
 import { useAuthStore } from '@/stores/auth'
+import { defaultVisiblePlatform, isPlatformVisible } from '@/constants/platforms'
 import { adminAPI } from '@/api/admin'
 import { useQuotaNotifyState } from '@/composables/useQuotaNotifyState'
 import {
@@ -5053,6 +5066,16 @@ watch(
 )
 
 // Gemini AI Studio OAuth availability (requires operator-configured OAuth client)
+// OC-482: open on a platform the console offers. Assigned (not the form's initial value) so the platform watcher above
+// runs exactly as for a click (base URL, per-platform defaults). Must stay after it: see the spec.
+watch(
+  () => props.show,
+  (show) => {
+    if (show && !isPlatformVisible(form.platform)) form.platform = defaultVisiblePlatform()
+  },
+  { immediate: true }
+)
+
 watch(
   [accountCategory, () => form.platform],
   ([category, platform]) => {

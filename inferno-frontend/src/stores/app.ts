@@ -3,6 +3,7 @@
  * Manages global UI state including sidebar, loading indicators, and toast notifications
  */
 
+import { setVisiblePlatforms } from '@/constants/platforms'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { Toast, ToastType, PublicSettings } from '@/types'
@@ -295,6 +296,7 @@ export const useAppStore = defineStore('app', () => {
       window.__APP_CONFIG__ = { ...config }
     }
     cachedPublicSettings.value = config
+    setVisiblePlatforms(config.athena_console_platforms) // OC-482: absent = every platform, as upstream
     siteName.value = config.site_name || PRODUCT_NAME
     siteLogo.value = config.site_logo || ''
     siteVersion.value = config.version || ''
