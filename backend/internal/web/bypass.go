@@ -65,6 +65,10 @@ func shouldBypassEmbeddedFrontend(path string) bool {
 		// registerRoutes (internal/server/router.go), so `/oauth/authorize/`
 		// was answered with a 200 text/html SPA shell -- the same failure
 		// mode as the JWKS gap below, one character over.
+		// Upstream v0.2.26 MCP OAuth discovery (RFC 9728 / RFC 8414), real backend routes.
+		trimmed == "/.well-known/oauth-protected-resource" ||
+		trimmed == "/.well-known/oauth-protected-resource/api/v1/mcp" ||
+		trimmed == "/.well-known/oauth-authorization-server" ||
 		trimmed == "/oauth/authorize" || trimmed == "/oauth/authorize/" ||
 		// GET /.well-known/jwks.json (RegisterCommonRoutes, mounted at the
 		// server root by Task 2 of the OAuth-AS plan). Same failure mode as

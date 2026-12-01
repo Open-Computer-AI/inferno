@@ -43,12 +43,15 @@ func TestGeminiForwardNative_VertexSharedCapacityRetriesSameAccountWithoutCooldo
 		{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(success))},
 	}}
 	repo := &rateLimit429AccountRepoStub{}
+	// Same-account retries come from gateway.max_same_account_retries_gemini since v0.2.26 (production default 4).
+	cfg := &config.Config{}
+	cfg.Gateway.MaxSameAccountRetriesGemini = 4
 	svc := &GeminiMessagesCompatService{
 		accountRepo:      repo,
 		tokenProvider:    NewGeminiTokenProvider(repo, &fakeGeminiTokenCache{token: "vertex-token"}, nil),
 		httpUpstream:     upstream,
 		rateLimitService: NewRateLimitService(repo, nil, &config.Config{}, nil, nil),
-		cfg:              &config.Config{},
+		cfg:              cfg,
 	}
 	c, rec := newGeminiNativeTestContext(t)
 	result, err := svc.ForwardNative(context.Background(), c, newVertexTokenTestAccount(t), "gemini-3.8-flash", "generateContent", false,

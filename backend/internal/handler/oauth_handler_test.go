@@ -99,6 +99,20 @@ func (c *oauthHandlerTestRefreshCache) PersistRefreshToken(_ context.Context, ha
 	return nil
 }
 
+// ConsumeRefreshToken mirrors the real cache's atomic GET+DEL of the token key (upstream v0.2.26): the first
+// caller gets the record, every later caller ErrRefreshTokenNotFound. Index sets are left as Redis leaves them.
+func (c *oauthHandlerTestRefreshCache) ConsumeRefreshToken(_ context.Context, hash string) (*service.RefreshTokenData, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	data, ok := c.tokens[hash]
+	if !ok {
+		return nil, service.ErrRefreshTokenNotFound
+	}
+	delete(c.tokens, hash)
+	cloned := *data
+	return &cloned, nil
+}
+
 func (c *oauthHandlerTestRefreshCache) GetRefreshToken(_ context.Context, hash string) (*service.RefreshTokenData, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
