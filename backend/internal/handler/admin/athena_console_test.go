@@ -92,20 +92,9 @@ func TestAthenaConsoleQuotaReportsBankedResets(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.Data.RateLimitResetCredits == nil || out.Data.RateLimitResetCredits.AvailableCount != 2 || !out.Data.CachePersisted ||
-		!out.Data.CreditsCachePersisted || quota.cacheCalls != 1 || quota.creditsCacheCalls != 1 || quota.queryCalls != 0 {
-		t.Fatalf("snapshot must really be saved (and no local usage query): body %s quota %+v", rec.Body.String(), quota)
-	}
-	// Without a quota service nothing is saved, so the answer must not claim it was.
-	h = &OpenAIOAuthHandler{adminService: stub}
-	c, rec = ginCtx()
-	if !h.athenaConsoleQuota(c, 7, true) {
-		t.Fatal("mirror row not handled")
-	}
-	out.Data = openAIQuotaRefreshResponse{}
-	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	if out.Data.CachePersisted || out.Data.CreditsCachePersisted {
-		t.Fatalf("claimed a save that did not happen: %s", rec.Body.String())
+	if out.Data.RateLimitResetCredits == nil || out.Data.RateLimitResetCredits.AvailableCount != 2 || out.Data.CachePersisted ||
+		out.Data.CreditsCachePersisted || quota.cacheCalls != 0 || quota.creditsCacheCalls != 0 || quota.queryCalls != 0 {
+		t.Fatalf("mirror refresh: token-service count, no local write, no claim of one: body %s quota %+v", rec.Body.String(), quota)
 	}
 }
 
@@ -256,7 +245,7 @@ func (s bulkStub) GetAccountsByIDs(ctx context.Context, ids []int64) ([]*service
 	return out, nil
 }
 
-func TestAthenaConsoleResetSavesSnapshotAndReturnsAccount(t *testing.T) {
+func TestAthenaConsoleResetReturnsFreshCountAndAccountWithoutLocalWrite(t *testing.T) {
 	var calls []relayCall
 	stub := newStubAdminService()
 	mirror(stub)
@@ -269,17 +258,16 @@ func TestAthenaConsoleResetSavesSnapshotAndReturnsAccount(t *testing.T) {
 		Data openAIQuotaResetResponse `json:"data"`
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	if !out.Data.CacheRefreshed || quota.cacheCalls != 1 || out.Data.Account == nil || out.Data.Quota == nil {
-		t.Fatalf("snapshot saved + account returned expected: %s quota %+v", rec.Body.String(), quota)
+	if !out.Data.CacheRefreshed || out.Data.Quota == nil || out.Data.Quota.RateLimitResetCredits.AvailableCount != 2 ||
+		out.Data.Account == nil || quota.cacheCalls != 0 || out.Data.WarningCode != "" {
+		t.Fatalf("fresh count + account, no local snapshot write: %s quota %+v", rec.Body.String(), quota)
 	}
-	// The save failing: the answer must not claim it.
-	quota.cacheErr = errors.New("db down")
+	// The read-back failing: the count is unknown, said so.
+	withRelay(t, &athenaconsole.Client{URL: "http://127.0.0.1:1", Key: "k", HTTP: http.DefaultClient})
 	c, rec = ginCtx()
 	_ = h.athenaConsoleReset(c, 7)
-	out.Data = openAIQuotaResetResponse{}
-	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	if out.Data.CacheRefreshed || out.Data.WarningCode != service.OpenAIQuotaResetWarningCacheRefreshFailed {
-		t.Fatalf("failed save reported as saved: %s", rec.Body.String())
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("unreachable relay on reset: want 502, got %d", rec.Code)
 	}
 }
 

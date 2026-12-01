@@ -419,7 +419,7 @@ func scopedAthenaMirrorGuard(fields map[string]json.RawMessage, a *Account) erro
 		return nil
 	}
 	if _, mirror := athenaconsole.Slot(a.Extra); mirror {
-		return infraerrors.Conflict("ATHENA_CONSOLE_MIRROR", "Athena token-service account: pause or resume it with its own button as a full admin")
+		return infraerrors.Forbidden("ATHENA_CONSOLE_MIRROR", "Athena token-service account: pause or resume it with its own button as a full admin")
 	}
 	return nil
 }

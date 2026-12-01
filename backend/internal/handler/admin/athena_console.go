@@ -121,15 +121,12 @@ func (h *OpenAIOAuthHandler) athenaConsoleMirrorUsage(c *gin.Context, accountID 
 	return usage, true, true
 }
 
-// athenaConsoleRefreshResponse persists the reset-credit snapshot like upstream's refresh (the snapshot is the account
-// row's own extra field; no sign-in is used) and reports what was saved.
-func (h *OpenAIOAuthHandler) athenaConsoleRefreshResponse(c *gin.Context, accountID int64, usage *service.OpenAIQuotaUsage) openAIQuotaRefreshResponse {
-	out := openAIQuotaRefreshResponse{OpenAIQuotaUsage: *usage}
-	if h.quotaService != nil {
-		out.CreditsCachePersisted = h.quotaService.CacheCreditsSnapshot(c.Request.Context(), accountID, usage) == nil
-		out.CachePersisted = h.quotaService.CacheResetCreditsSnapshot(c.Request.Context(), accountID, usage.RateLimitResetCredits) == nil
-	}
-	return out
+// athenaConsoleRefreshResponse answers a refresh for a mirrored row. Nothing is written to the row: the token service
+// is the source of truth (every quota read on a mirror row asks it), and upstream's reset-credit snapshot needs per-credit
+// expiration details the token service does not send. A bare count there could also make this install's own auto-reset
+// believe it holds credits for an account it has no sign-in for. So both "persisted" flags stay false.
+func (h *OpenAIOAuthHandler) athenaConsoleRefreshResponse(_ *gin.Context, _ int64, usage *service.OpenAIQuotaUsage) openAIQuotaRefreshResponse {
+	return openAIQuotaRefreshResponse{OpenAIQuotaUsage: *usage}
 }
 
 // athenaConsoleQuota answers the quota query for a mirrored row; false = not a mirror, run upstream's path.
@@ -185,22 +182,12 @@ func (h *OpenAIOAuthHandler) athenaConsoleReset(c *gin.Context, accountID int64)
 	if !resp.AccountStateRecovered {
 		resp.WarningCode = service.OpenAIQuotaResetWarningAccountRecoveryFailed
 	}
-	usage, usageErr := athenaConsoleUsage(ctx, client, slot)
-	switch {
-	case usageErr != nil || h.quotaService == nil:
-		if resp.WarningCode == "" {
-			resp.WarningCode = service.OpenAIQuotaResetWarningCacheRefreshFailed
-		}
-		if usageErr == nil {
-			resp.Quota = usage // shown, but not saved: CacheRefreshed stays false
-		}
-	case h.quotaService.CachePostResetSnapshot(ctx, accountID, usage) != nil:
-		resp.Quota = usage
-		if resp.WarningCode == "" {
-			resp.WarningCode = service.OpenAIQuotaResetWarningCacheRefreshFailed
-		}
-	default:
+	// The post-reset count is read back from the token service (the source of truth; nothing is written locally, see
+	// athenaConsoleRefreshResponse). CacheRefreshed = that fresh count is in Quota, which is what the UI shows.
+	if usage, usageErr := athenaConsoleUsage(ctx, client, slot); usageErr == nil {
 		resp.Quota, resp.CacheRefreshed = usage, true
+	} else if resp.WarningCode == "" {
+		resp.WarningCode = service.OpenAIQuotaResetWarningCacheRefreshFailed
 	}
 	if h.adminService != nil {
 		if account, err := h.adminService.GetAccount(ctx, accountID); err == nil && account != nil {
