@@ -109,6 +109,20 @@ func (f *fakeRefreshTokenCache) PersistRefreshToken(_ context.Context, tokenHash
 	return nil
 }
 
+// ConsumeRefreshToken mirrors the real cache's atomic GET+DEL of the token key (upstream v0.2.26): the first
+// caller gets the record, every later caller ErrRefreshTokenNotFound. Index sets are left as Redis leaves them.
+func (f *fakeRefreshTokenCache) ConsumeRefreshToken(_ context.Context, tokenHash string) (*RefreshTokenData, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	data, ok := f.tokens[tokenHash]
+	if !ok {
+		return nil, ErrRefreshTokenNotFound
+	}
+	delete(f.tokens, tokenHash)
+	cloned := *data
+	return &cloned, nil
+}
+
 func (f *fakeRefreshTokenCache) GetRefreshToken(_ context.Context, tokenHash string) (*RefreshTokenData, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

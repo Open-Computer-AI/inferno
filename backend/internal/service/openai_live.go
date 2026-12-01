@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -36,6 +37,14 @@ const (
 var liveObserverStoreRetryInterval = time.Second
 
 var liveReservationRefreshInterval = 20 * time.Second
+
+// liveProxyOwnerCheckInterval is how often a proxy checks the store for a newer owner; atomic so tests can
+// shorten it while proxies from earlier tests are still running.
+var liveProxyOwnerCheckInterval = func() *atomic.Int64 {
+	interval := new(atomic.Int64)
+	interval.Store(int64(liveLeaseRefreshInterval))
+	return interval
+}()
 
 var (
 	chatGPTLiveCallsURL = "https://chatgpt.com/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
@@ -783,19 +792,27 @@ func (s *OpenAIGatewayService) ProxyLiveSideband(
 		return err
 	}
 	owner := uuid.NewString()
-	claimed, err := store.ClaimLiveController(ctx, record.CallHash, LiveControllerProxy, owner)
+	takeover, previous, claimed, err := claimLiveTakeover(ctx, store, record.CallHash, LiveControllerProxy, owner)
 	if err != nil {
 		return err
 	}
 	if !claimed {
 		return ErrLiveControllerChanged
 	}
+	defer takeover.release(record.CallHash)
 
 	// observer 轮询到接管状态后会关闭旧控制连接；同一个 call 可重新加入。
-	// In-process observers hand over at once instead of after a poll interval.
+	// In-process observers, and an older proxy of the same call, hand over at once
+	// instead of after a poll interval.
 	handoverStarted := time.Now()
-	awaitLiveObserverRelease(record.CallHash)
+	awaitLiveTakeoverRelease(previous)
 	handoverMs := time.Since(handoverStarted).Milliseconds()
+	select {
+	case <-takeover.requested:
+		// A newer sideband claimed the call while this one waited: do not open a second upstream.
+		return ErrLiveControllerChanged
+	default:
+	}
 	dialStarted := time.Now()
 	upstream, err := s.dialLiveSideband(ctx, record)
 	logger.FromContext(ctx).Info(
@@ -813,8 +830,30 @@ func (s *OpenAIGatewayService) ProxyLiveSideband(
 	defer func() { _ = upstream.Close() }()
 	downstream.SetReadLimit(openAIWSMessageReadLimitBytes)
 
-	proxyCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	proxyCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	go func() {
+		// A newer proxy in this process asks through the takeover map; one in another
+		// gateway instance can only be seen as a different owner in the store.
+		ownerCheck := time.NewTicker(time.Duration(liveProxyOwnerCheckInterval.Load()))
+		defer ownerCheck.Stop()
+		for {
+			select {
+			case <-takeover.requested:
+			case <-ownerCheck.C:
+				latest, getErr := store.GetLiveCall(proxyCtx, record.CallHash)
+				if getErr != nil || latest.Controller != LiveControllerProxy || latest.ControllerOwner == owner {
+					continue
+				}
+			case <-proxyCtx.Done():
+				return
+			}
+			logger.FromContext(ctx).Info("OpenAI Live sideband replaced by a newer connection",
+				zap.Int64("account_id", record.AccountID))
+			cancel(ErrLiveControllerChanged)
+			return
+		}
+	}()
 	errCh := make(chan error, 2)
 	go func() {
 		for {
@@ -851,7 +890,13 @@ func (s *OpenAIGatewayService) ProxyLiveSideband(
 	}()
 
 	runErr := s.runLiveController(proxyCtx, record, upstream, errCh)
-	cancel()
+	// A read error from the cancelled sockets can win the select over the cause.
+	replaced := errors.Is(context.Cause(proxyCtx), ErrLiveControllerChanged)
+	cancel(nil)
+	if replaced || errors.Is(runErr, ErrLiveControllerChanged) {
+		// The newer proxy owns the call now; nothing to release or observe.
+		return ErrLiveControllerChanged
+	}
 	_, _ = store.ReleaseLiveController(context.Background(), record.CallHash, owner)
 	if liveSessionEnded(runErr) || !time.Now().Before(record.ExpiresAt) {
 		s.finalizeLiveCall(record)
@@ -911,7 +956,7 @@ func (s *OpenAIGatewayService) observeLiveCall(record *LiveCallRecord) {
 		return
 	}
 	owner := uuid.NewString()
-	claimed, claimErr := store.ClaimLiveController(context.Background(), record.CallHash, LiveControllerObserver, owner)
+	takeover, _, claimed, claimErr := claimLiveTakeover(context.Background(), store, record.CallHash, LiveControllerObserver, owner)
 	if claimErr != nil {
 		// store 报错时无法确认控制权归属，不能静默退出：若 claim 实际已生效而
 		// observer 消失，租约与 usage log 都会丢。兜底 finalize 是幂等的，即使
@@ -922,7 +967,6 @@ func (s *OpenAIGatewayService) observeLiveCall(record *LiveCallRecord) {
 	if !claimed {
 		return
 	}
-	takeover := registerLiveTakeover(record.CallHash)
 	defer takeover.release(record.CallHash)
 	observerCtx, cancelObserver := context.WithCancel(context.Background())
 	defer cancelObserver()

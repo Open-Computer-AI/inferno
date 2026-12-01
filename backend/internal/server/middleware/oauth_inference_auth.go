@@ -16,12 +16,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// statusClientClosedRequest is nginx's non-standard 499 "client closed
-// request". Used when the caller's context is already cancelled: the request
-// must not answer 200 (a client parses that as a malformed success and the ops
-// error logger stays quiet), and it must not answer 500 either, because a
-// client that hung up is not a failed request.
-const statusClientClosedRequest = 499
+// statusClientClosedRequest (nginx's 499 "client closed request", declared in api_key_auth.go since upstream
+// v0.2.26) answers a caller whose context is already cancelled: not 200 (a client parses that as a malformed
+// success and the ops error logger stays quiet) and not 500 (a client that hung up is not a failed request).
 
 // OAuthOrAPIKeyAuth runs the OAuth branch when the Authorization credential
 // looks like a JWT, and otherwise delegates to the existing API-key middleware

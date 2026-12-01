@@ -13,6 +13,7 @@ import {
   type ReleaseInfo
 } from '@/api/admin/system'
 import { getPublicSettings as fetchPublicSettingsAPI } from '@/api/auth'
+import { setVisiblePlatforms } from '@/constants/platformCatalog'
 
 export const useAppStore = defineStore('app', () => {
   // ==================== State ====================
@@ -294,6 +295,7 @@ export const useAppStore = defineStore('app', () => {
       window.__APP_CONFIG__ = { ...config }
     }
     cachedPublicSettings.value = config
+    setVisiblePlatforms(config.athena_console_platforms) // OC-482: absent = every platform
     siteName.value = config.site_name || 'Sub2API'
     siteLogo.value = config.site_logo || ''
     siteVersion.value = config.version || ''
@@ -380,6 +382,7 @@ export const useAppStore = defineStore('app', () => {
         service_quota_enabled: false,
         affiliate_enabled: false,
         allow_user_view_error_requests: false,
+        mcp_enabled: false,
       })
     }
 
