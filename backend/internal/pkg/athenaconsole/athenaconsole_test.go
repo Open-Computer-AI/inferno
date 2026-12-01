@@ -30,7 +30,11 @@ func TestSlot(t *testing.T) {
 
 func TestResetApplied(t *testing.T) {
 	yes := []any{"ok", "redeemed", "success", float64(200), "200", "204"}
-	no := []any{"no_credit", "http_403", "URLError", "TimeoutError", "", float64(500), nil, "429", "500", " 401 "}
+	// Every name the token authority returns for a failed request is a Python exception class (type(error).__name__ for
+	// OSError / ValueError), so it starts with a capital: RemoteDisconnected (connection dropped mid-consume), InvalidURL,
+	// ConnectionResetError ... none of them is a redeemed reset.
+	no := []any{"no_credit", "http_403", "URLError", "TimeoutError", "", float64(500), nil, "429", "500", " 401 ",
+		"RemoteDisconnected", "InvalidURL", "ConnectionResetError", "gaierror"}
 	for _, v := range yes {
 		if !ResetApplied(map[string]any{"result": v}) {
 			t.Fatalf("%v should count as applied", v)
