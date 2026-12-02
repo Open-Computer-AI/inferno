@@ -203,6 +203,7 @@ export default {
       accountSchedulingThresholdOverrideDisabledHint: 'Use 1-100. The account becomes temporarily unschedulable after reaching this usage percent; 100 disables it for this account.',
       status: {
         active: 'Active',
+        disabled: 'Disabled',
         inactive: 'Inactive',
         expired: 'Expired',
         error: 'Error',
