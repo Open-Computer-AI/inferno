@@ -454,6 +454,9 @@ type PublicSettings struct {
 
 	// Athena (OC-482): platforms the console offers; omitted when ATHENA_CONSOLE_PLATFORMS is unset (every platform).
 	AthenaConsolePlatforms []string `json:"athena_console_platforms,omitempty"`
+	// Athena (OC-482 item 2): true when this install is a configured Athena console and ATHENA_CONSOLE_ACCOUNT_ADD=1;
+	// omitted otherwise (the JSON stays byte-identical).
+	AthenaConsoleAdd bool `json:"athena_console_add,omitempty"`
 }
 
 type LoginAgreementDocument struct {

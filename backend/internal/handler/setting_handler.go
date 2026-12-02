@@ -46,6 +46,7 @@ func (h *SettingHandler) GetPublicSettings(c *gin.Context) {
 
 	response.Success(c, dto.PublicSettings{
 		AthenaConsolePlatforms:              athenaconsole.VisiblePlatforms(),
+		AthenaConsoleAdd:                    athenaconsole.AddEnabled(),
 		RegistrationEnabled:                 settings.RegistrationEnabled,
 		EmailVerifyEnabled:                  settings.EmailVerifyEnabled,
 		ForceEmailOnThirdPartySignup:        settings.ForceEmailOnThirdPartySignup,

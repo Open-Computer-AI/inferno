@@ -53,6 +53,8 @@ export const useAppStore = defineStore('app', () => {
 
   const hasActiveToasts = computed(() => toasts.value.length > 0)
   const backendModeEnabled = computed(() => cachedPublicSettings.value?.backend_mode_enabled ?? false)
+  // OC-482 item 2: "Add voice account" (Athena console only; absent = upstream page).
+  const athenaConsoleAdd = computed(() => cachedPublicSettings.value?.athena_console_add === true)
 
   const loadingCount = ref<number>(0)
 
@@ -438,6 +440,7 @@ export const useAppStore = defineStore('app', () => {
   // ==================== Return Store API ====================
 
   return {
+    athenaConsoleAdd,
     // State
     sidebarCollapsed,
     mobileOpen,

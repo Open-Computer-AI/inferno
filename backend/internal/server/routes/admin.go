@@ -372,6 +372,10 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.PUT("/ollama-cloud-usage/settings", h.Admin.Account.UpdateOllamaCloudUsageSettings)
 		accounts.GET("/opencode-go-usage/settings", h.Admin.Account.GetOpenCodeGoUsageSettings)
 		accounts.PUT("/opencode-go-usage/settings", h.Admin.Account.UpdateOpenCodeGoUsageSettings)
+		// OC-482 item 2: Athena console only (404 elsewhere); starts the token service's own device sign-in. Not in the
+		// restricted admin-key catalogue, so only an admin session (with step-up) can start one.
+		accounts.POST("/athena-add", gin.HandlerFunc(stepUpAuth), h.Admin.Account.AthenaConsoleAddStart)
+		accounts.GET("/athena-add/:name", h.Admin.Account.AthenaConsoleAddStatus)
 		accounts.GET("/:id", h.Admin.Account.GetByID)
 		accounts.GET("/:id/claude/reset-credits", h.Admin.Account.ClaudeResetCredits)
 		// Same protection as the Codex reset-quota route (admin auth, audit, compliance guard).
