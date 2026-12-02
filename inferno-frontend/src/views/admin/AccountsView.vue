@@ -18,6 +18,15 @@
             @create="showCreate = true"
           >
             <template #after>
+              <!-- OC-482 item 2: Athena console only -->
+              <button
+                v-if="appStore.athenaConsoleAdd"
+                class="btn btn-primary"
+                data-testid="athena-add-open"
+                @click="showAthenaAdd = true"
+              >
+                {{ t('admin.accounts.athenaAdd.button') }}
+              </button>
               <!-- Auto Refresh Dropdown -->
               <div class="relative" ref="autoRefreshDropdownRef">
                 <button
@@ -455,6 +464,13 @@
       </template>
       <template #pagination><Pagination v-if="pagination.total > 0" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" /></template>
     </TablePageLayout>
+    <AthenaAddAccountModal
+      v-if="appStore.athenaConsoleAdd"
+      :show="showAthenaAdd"
+      :suggested="athenaNextName"
+      @close="showAthenaAdd = false"
+      @added="reload"
+    />
     <CreateAccountModal :show="showCreate" :proxies="proxies" :groups="groups" @close="showCreate = false" @created="reload" />
     <EditAccountModal :show="showEdit" :account="edAcc" :proxies="proxies" :groups="groups" @close="showEdit = false" @updated="handleAccountUpdated" />
     <ReAuthAccountModal :show="showReAuth" :account="reAuthAcc" @close="closeReAuthModal" @reauthorized="handleAccountUpdated" />
@@ -508,7 +524,7 @@ import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Checkbox from '@/components/common/Checkbox.vue'
-import { CreateAccountModal, EditAccountModal, BulkEditAccountModal, SyncFromCrsModal, TempUnschedStatusModal } from '@/components/account'
+import { AthenaAddAccountModal, CreateAccountModal, EditAccountModal, BulkEditAccountModal, SyncFromCrsModal, TempUnschedStatusModal } from '@/components/account'
 import AccountTableActions from '@/components/admin/account/AccountTableActions.vue'
 import AccountTableFilters from '@/components/admin/account/AccountTableFilters.vue'
 import AccountBulkActionsBar from '@/components/admin/account/AccountBulkActionsBar.vue'
@@ -593,6 +609,8 @@ const selTypes = computed<AccountType[]>(() => {
   return [...types]
 })
 const showCreate = ref(false)
+// OC-482 item 2: next free token-service name (a0, a1, ... from the mirrored rows' extra.athena_slot).
+const showAthenaAdd = ref(false)
 const showEdit = ref(false)
 const showSync = ref(false)
 const showImportData = ref(false)
@@ -1095,6 +1113,14 @@ const {
     sort_by: sortState.sort_by,
     sort_order: sortState.sort_order
   }
+})
+const athenaNextName = computed(() => {
+  let top = -1
+  for (const a of accounts.value) {
+    const m = /^a(\d{1,3})$/.exec(String((a.extra as Record<string, unknown> | undefined)?.athena_slot ?? ''))
+    if (m) top = Math.max(top, Number(m[1]))
+  }
+  return `a${top + 1}`
 })
 
 const {

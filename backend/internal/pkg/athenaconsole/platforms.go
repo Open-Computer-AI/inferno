@@ -27,3 +27,9 @@ func VisiblePlatformsFrom(raw string) []string {
 	}
 	return out
 }
+
+// AddEnabled (OC-482 item 2): the console offers "Add voice account" only on a configured Athena console with
+// ATHENA_CONSOLE_ACCOUNT_ADD=1. Unset = false = the public settings JSON is unchanged.
+func AddEnabled() bool {
+	return Configured() && strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_ACCOUNT_ADD")) == "1"
+}

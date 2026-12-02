@@ -1,6 +1,20 @@
 export default {
     accounts: {
       title: 'Account Management',
+      athenaAdd: {
+        button: 'Add voice account',
+        title: 'Add a voice account',
+        intro: 'The token service holds the sign-in; this console only starts it and shows the code.',
+        name: 'Account name',
+        start: 'Start sign-in',
+        open: 'Open the sign-in page in a private window, sign in as the NEW account, and enter this code:',
+        expires: 'The code expires in 15 minutes.',
+        starting: 'Starting the sign-in…',
+        added: 'Added: the account is signed in, loaded and checked.',
+        expired: 'The code expired or the sign-in was cancelled. Start again for a new code.',
+        failed: 'The sign-in finished but the account did not pass its check. See the token service log.',
+        close: 'Close'
+      },
       fromModel: 'From model',
       toModel: 'To model',
       description: 'Manage AI platform accounts and credentials',

@@ -251,6 +251,8 @@ export interface PublicSettings {
   custom_menu_items: CustomMenuItem[]
   /** OC-482: platforms the console offers for new accounts (ATHENA_CONSOLE_PLATFORMS); absent = all. */
   athena_console_platforms?: string[]
+  /** OC-482 item 2: this Athena console can add voice accounts by device sign-in (ATHENA_CONSOLE_ACCOUNT_ADD). */
+  athena_console_add?: boolean
   custom_endpoints: CustomEndpoint[]
   linuxdo_oauth_enabled: boolean
   dingtalk_oauth_enabled?: boolean

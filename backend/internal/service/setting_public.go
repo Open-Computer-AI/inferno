@@ -648,6 +648,8 @@ type PublicSettingsInjectionPayload struct {
 	AllowUserViewErrorRequests    bool `json:"allow_user_view_error_requests"`
 	// Athena (OC-482): see dto.PublicSettings.AthenaConsolePlatforms.
 	AthenaConsolePlatforms []string `json:"athena_console_platforms,omitempty"`
+	// Athena (OC-482 item 2): see dto.PublicSettings.AthenaConsoleAdd.
+	AthenaConsoleAdd bool `json:"athena_console_add,omitempty"`
 }
 
 // GetPublicSettingsForInjection returns public settings in a format suitable for HTML injection.
@@ -660,6 +662,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 
 	return &PublicSettingsInjectionPayload{
 		AthenaConsolePlatforms:              athenaconsole.VisiblePlatforms(),
+		AthenaConsoleAdd:                    athenaconsole.AddEnabled(),
 		RegistrationEnabled:                 settings.RegistrationEnabled,
 		EmailVerifyEnabled:                  settings.EmailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist:    settings.RegistrationEmailSuffixWhitelist,

@@ -1,6 +1,20 @@
 export default {
     accounts: {
       title: '账号管理',
+      athenaAdd: {
+        button: '添加语音账号',
+        title: '添加语音账号',
+        intro: '登录凭据只保存在令牌服务中；此控制台只负责发起登录并显示验证码。',
+        name: '账号名称',
+        start: '开始登录',
+        open: '在无痕窗口中打开登录页面，以新账号登录，并输入以下验证码：',
+        expires: '验证码 15 分钟后过期。',
+        starting: '正在发起登录…',
+        added: '已添加：账号已登录、已加载并通过检查。',
+        expired: '验证码已过期或登录已取消。请重新开始以获取新验证码。',
+        failed: '登录已结束，但账号未通过检查。请查看令牌服务日志。',
+        close: '关闭'
+      },
       fromModel: '源模型',
       toModel: '目标模型',
       description: '管理 AI 平台账号和 Cookie',

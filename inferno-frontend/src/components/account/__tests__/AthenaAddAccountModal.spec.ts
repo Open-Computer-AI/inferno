@@ -1,0 +1,91 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent } from 'vue'
+import AthenaAddAccountModal from '../AthenaAddAccountModal.vue'
+
+const { startMock, statusMock } = vi.hoisted(() => ({ startMock: vi.fn(), statusMock: vi.fn() }))
+vi.mock('@/api/admin', () => ({ adminAPI: { accounts: { athenaAddStart: startMock, athenaAddStatus: statusMock } } }))
+vi.mock('vue-i18n', async () => {
+  const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
+  return { ...actual, useI18n: () => ({ t: (key: string) => key }) }
+})
+
+vi.mock('@/composables/useStepUp', () => ({
+  useStepUp: () => ({ run: (fn: () => unknown) => fn() }),
+  isStepUpCancelled: (e: { code?: string }) => e?.code === 'STEP_UP_CANCELLED',
+  isStepUpBlocked: () => false,
+  stepUpBlockReason: () => ''
+}))
+
+const BaseDialogStub = defineComponent({
+  name: 'BaseDialog',
+  props: { show: { type: Boolean, default: false } },
+  template: '<div v-if="show"><slot /><slot name="footer" /></div>'
+})
+
+const open = (suggested = 'a10') =>
+  mount(AthenaAddAccountModal, {
+    props: { show: true, suggested, pollMs: 50 },
+    global: { stubs: { BaseDialog: BaseDialogStub, TotpStepUpDialog: true } }
+  })
+
+describe('OC-482 AthenaAddAccountModal: add a voice account by device sign-in', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    startMock.mockReset()
+    statusMock.mockReset()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('starts with the suggested name and refuses names that are not aN', async () => {
+    const w = open('a10')
+    expect((w.get('[data-testid="athena-add-name"]').element as HTMLInputElement).value).toBe('a10')
+    await w.get('[data-testid="athena-add-name"]').setValue('../a1')
+    expect(w.get('[data-testid="athena-add-start"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid="athena-add-start"]').trigger('click')
+    expect(startMock).not.toHaveBeenCalled()
+  })
+
+  it('shows the link and code while waiting, emits added at the end, then stops polling', async () => {
+    startMock.mockResolvedValue({ name: 'a10', state: 'starting' })
+    statusMock
+      .mockResolvedValueOnce({
+        name: 'a10',
+        state: 'waiting_for_sign_in',
+        verification_url: 'https://auth.openai.com/codex/device',
+        user_code: 'ABCD-12345'
+      })
+      .mockResolvedValueOnce({ name: 'a10', state: 'added' })
+    const w = open()
+    await w.get('[data-testid="athena-add-start"]').trigger('click')
+    await flushPromises()
+    expect(startMock).toHaveBeenCalledWith('a10')
+    await vi.advanceTimersByTimeAsync(60)
+    await flushPromises()
+    expect(w.get('[data-testid="athena-add-code"]').text()).toBe('ABCD-12345')
+    expect(w.get('[data-testid="athena-add-link"]').attributes('href')).toBe('https://auth.openai.com/codex/device')
+    await vi.advanceTimersByTimeAsync(60)
+    await flushPromises()
+    expect(w.emitted('added')).toEqual([['a10']])
+    expect(w.find('[data-testid="athena-add-code"]').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(statusMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('a dismissed step-up prompt is a silent no-op', async () => {
+    startMock.mockRejectedValue({ code: 'STEP_UP_CANCELLED' })
+    const w = open()
+    await w.get('[data-testid="athena-add-start"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="athena-add-error"]').exists()).toBe(false)
+    expect(w.find('[data-testid="athena-add-status"]').exists()).toBe(false)
+  })
+
+  it('shows the server reason when the start is refused', async () => {
+    startMock.mockRejectedValue({ response: { data: { message: 'another add is running' } } })
+    const w = open()
+    await w.get('[data-testid="athena-add-start"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="athena-add-error"]').text()).toBe('another add is running')
+  })
+})

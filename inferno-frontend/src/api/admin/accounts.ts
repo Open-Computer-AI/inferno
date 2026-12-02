@@ -1138,7 +1138,30 @@ export async function refreshOpenCodeGoUsage(id: number): Promise<OpenCodeGoUsag
   return data
 }
 
+/** OC-482 item 2: state of a voice-account add on the Athena token service (never a token). */
+export interface AthenaAddStatus {
+  name: string
+  state: 'starting' | 'waiting_for_sign_in' | 'added' | 'expired' | 'failed'
+  age_s?: number
+  verification_url?: string
+  user_code?: string
+}
+
+/** OC-482 item 2: start a device sign-in for a new voice account (e.g. "a10") on the token service. */
+export async function athenaAddStart(name: string): Promise<AthenaAddStatus> {
+  const { data } = await apiClient.post<AthenaAddStatus>('/admin/accounts/athena-add', { name })
+  return data
+}
+
+/** OC-482 item 2: poll that add. */
+export async function athenaAddStatus(name: string): Promise<AthenaAddStatus> {
+  const { data } = await apiClient.get<AthenaAddStatus>(`/admin/accounts/athena-add/${encodeURIComponent(name)}`)
+  return data
+}
+
 export const accountsAPI = {
+  athenaAddStart,
+  athenaAddStatus,
   list,
   listWithEtag,
   getUpstreamBillingRatesWithEtag,

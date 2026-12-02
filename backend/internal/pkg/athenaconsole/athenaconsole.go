@@ -21,6 +21,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"strconv"
@@ -160,6 +161,17 @@ func (c *Client) Reset(ctx context.Context, n int) (map[string]any, error) {
 // SetRotation resumes (true) or pauses (false) account n on the token service.
 func (c *Client) SetRotation(ctx context.Context, n int, in bool) (map[string]any, error) {
 	return c.do(ctx, http.MethodPost, fmt.Sprintf("/account/%d/rotation", n), map[string]any{"in_rotation": in})
+}
+
+// StartAdd asks the relay to start a device sign-in for a new token-service account (OC-482 item 2). The sign-in lands
+// in the token service's own account folder: it stays the only holder.
+func (c *Client) StartAdd(ctx context.Context, name string) (map[string]any, error) {
+	return c.do(ctx, http.MethodPost, "/account/add", map[string]any{"name": name})
+}
+
+// AddStatus reports a started add: state, and while waiting the verification link and the one-time user code.
+func (c *Client) AddStatus(ctx context.Context, name string) (map[string]any, error) {
+	return c.do(ctx, http.MethodGet, "/account/add/"+url.PathEscape(name), nil)
 }
 
 // Int reads a JSON number field as an int (0 when absent).
