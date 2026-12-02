@@ -94,7 +94,10 @@ async function poll() {
     status.value = await adminAPI.accounts.athenaAddStatus(status.value.name)
     error.value = ''
   } catch (e) {
-    error.value = message(e) // keep polling: a relay blip must not end the sign-in on screen
+    error.value = message(e)
+    // 404 = the relay no longer knows this add (it restarted): permanent, so stop. Anything else is a blip: keep polling.
+    if ((e as { response?: { status?: number } })?.response?.status === 404 && status.value)
+      status.value = { ...status.value, state: 'failed' }
   }
   if (status.value && status.value.state === 'added') emit('added', status.value.name)
   if (status.value && !finished(status.value.state)) timer = setTimeout(poll, props.pollMs)
