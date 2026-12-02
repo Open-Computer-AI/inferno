@@ -81,6 +81,25 @@ describe('OC-482 AthenaAddAccountModal: add a voice account by device sign-in', 
     expect(w.find('[data-testid="athena-add-status"]').exists()).toBe(false)
   })
 
+  it('stops polling when the relay no longer knows the add (404), keeps polling on a blip (502)', async () => {
+    startMock.mockResolvedValue({ name: 'a10', state: 'starting' })
+    statusMock
+      .mockRejectedValueOnce({ response: { status: 502, data: { message: 'relay blip' } } })
+      .mockRejectedValueOnce({ response: { status: 404, data: { message: 'no add for this name since the relay started' } } })
+    const w = open()
+    await w.get('[data-testid="athena-add-start"]').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(60)
+    await flushPromises()
+    expect(statusMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(60)
+    await flushPromises()
+    expect(statusMock).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(statusMock).toHaveBeenCalledTimes(2)
+    expect(w.text()).toContain('admin.accounts.athenaAdd.failed')
+  })
+
   it('shows the server reason when the start is refused', async () => {
     startMock.mockRejectedValue({ response: { data: { message: 'another add is running' } } })
     const w = open()
