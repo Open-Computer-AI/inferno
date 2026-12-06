@@ -253,6 +253,8 @@ export interface PublicSettings {
   athena_console_platforms?: string[]
   /** OC-482 item 2: this Athena console can add voice accounts by device sign-in (ATHENA_CONSOLE_ACCOUNT_ADD). */
   athena_console_add?: boolean
+  /** OC-625: mirrored rows offer "Re-authorize (sign-in code)" through the token service (ATHENA_CONSOLE_ACCOUNT_REAUTH). */
+  athena_console_reauth?: boolean
   custom_endpoints: CustomEndpoint[]
   linuxdo_oauth_enabled: boolean
   dingtalk_oauth_enabled?: boolean

@@ -33,3 +33,10 @@ func VisiblePlatformsFrom(raw string) []string {
 func AddEnabled() bool {
 	return Configured() && strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_ACCOUNT_ADD")) == "1"
 }
+
+// ReauthEnabled (OC-625): the console offers "Re-authorize (sign-in code)" on mirrored rows, and hides the row actions
+// that would make this install a second holder of a voice account's sign-in (Re-Authorize, Refresh Token, Test
+// Connection), only when Add is on and ATHENA_CONSOLE_ACCOUNT_REAUTH=1. Off = the console is exactly as before.
+func ReauthEnabled() bool {
+	return AddEnabled() && strings.TrimSpace(os.Getenv("ATHENA_CONSOLE_ACCOUNT_REAUTH")) == "1"
+}

@@ -457,6 +457,8 @@ type PublicSettings struct {
 	// Athena (OC-482 item 2): true when this install is a configured Athena console and ATHENA_CONSOLE_ACCOUNT_ADD=1;
 	// omitted otherwise (the JSON stays byte-identical).
 	AthenaConsoleAdd bool `json:"athena_console_add,omitempty"`
+	// Athena (OC-625): true when Add is on and ATHENA_CONSOLE_ACCOUNT_REAUTH=1; omitted otherwise (JSON byte-identical).
+	AthenaConsoleReauth bool `json:"athena_console_reauth,omitempty"`
 }
 
 type LoginAgreementDocument struct {

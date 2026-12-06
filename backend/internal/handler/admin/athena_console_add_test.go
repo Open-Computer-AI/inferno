@@ -159,3 +159,53 @@ func TestAthenaAddSwitchOffIs404EvenOnAConsole(t *testing.T) {
 		t.Fatalf("switch off must be 404 and never reach the relay: %d %v", rec.Code, calls)
 	}
 }
+
+func reauthOn(t *testing.T, on bool) {
+	t.Helper()
+	old := athenaReauthOn
+	athenaReauthOn = func() bool { return on }
+	t.Cleanup(func() { athenaReauthOn = old })
+}
+
+// OC-625: re-authorize an existing account through the same start route.
+func TestAthenaReauthSwitchOffIs404AndNeverReachesTheRelay(t *testing.T) {
+	addOn(t, true)
+	reauthOn(t, false)
+	var calls []relayCall
+	withRelay(t, fakeAddRelay(t, &calls, 202, `{"name":"a9","state":"starting","mode":"reauth"}`))
+	c, rec := addCtx(http.MethodPost, `{"name":"a9","reauth":true}`, "")
+	(&AccountHandler{}).AthenaConsoleAddStart(c)
+	if rec.Code != http.StatusNotFound || len(calls) != 0 {
+		t.Fatalf("reauth with its switch off must be 404 and never reach the relay: %d %v", rec.Code, calls)
+	}
+}
+
+func TestAthenaReauthPassesNameAndFlagAndShowsTheMode(t *testing.T) {
+	addOn(t, true)
+	reauthOn(t, true)
+	var calls []relayCall
+	withRelay(t, fakeAddRelay(t, &calls, 202, `{"name":"a9","state":"starting","mode":"reauth","log":"x"}`))
+	c, rec := addCtx(http.MethodPost, `{"name":"a9","reauth":true,"extra":"--deep"}`, "")
+	(&AccountHandler{}).AthenaConsoleAddStart(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d %s", rec.Code, rec.Body.String())
+	}
+	if len(calls) != 1 || len(calls[0].body) != 2 || calls[0].body["name"] != "a9" || calls[0].body["reauth"] != true {
+		t.Fatalf("relay must get exactly {name, reauth: true}: %+v", calls)
+	}
+	if d := data(t, rec); d["mode"] != "reauth" || d["log"] != nil {
+		t.Fatalf("view must carry mode and nothing else extra: %v", d)
+	}
+}
+
+func TestAthenaPlainAddStillSendsOnlyTheNameWithReauthOn(t *testing.T) {
+	addOn(t, true)
+	reauthOn(t, true)
+	var calls []relayCall
+	withRelay(t, fakeAddRelay(t, &calls, 202, `{"name":"a12","state":"starting"}`))
+	c, _ := addCtx(http.MethodPost, `{"name":"a12"}`, "")
+	(&AccountHandler{}).AthenaConsoleAddStart(c)
+	if len(calls) != 1 || len(calls[0].body) != 1 || calls[0].body["name"] != "a12" {
+		t.Fatalf("a plain add must be exactly {name}: %+v", calls)
+	}
+}

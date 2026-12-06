@@ -13,7 +13,14 @@ export default {
         added: 'Added: the account is signed in, loaded and checked.',
         expired: 'The code expired or the sign-in was cancelled. Start again for a new code.',
         failed: 'The sign-in finished but the account did not pass its check. See the token service log.',
-        close: 'Close'
+        close: 'Close',
+        reauthMenu: 'Re-authorize (sign-in code)',
+        reauthMenuNeeded: 'Needs sign-in: re-authorize',
+        reauthTitle: 'Re-authorize {name}',
+        reauthIntro:
+          'Signs this account in again with a code. The current sign-in keeps serving calls until the new one succeeds; the token service then swaps it in and keeps the old one.',
+        reauthOpen: 'Open the sign-in page in a private window, sign in as THIS account, and enter this code:',
+        reauthDone: 'Re-authorized: the new sign-in is in use, loaded and checked.'
       },
       fromModel: 'From model',
       toModel: 'To model',

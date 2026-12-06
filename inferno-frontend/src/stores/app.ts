@@ -55,6 +55,8 @@ export const useAppStore = defineStore('app', () => {
   const backendModeEnabled = computed(() => cachedPublicSettings.value?.backend_mode_enabled ?? false)
   // OC-482 item 2: "Add voice account" (Athena console only; absent = upstream page).
   const athenaConsoleAdd = computed(() => cachedPublicSettings.value?.athena_console_add === true)
+  // OC-625: "Re-authorize (sign-in code)" on mirrored voice-account rows (absent = upstream menu).
+  const athenaConsoleReauth = computed(() => cachedPublicSettings.value?.athena_console_reauth === true)
 
   const loadingCount = ref<number>(0)
 
@@ -441,6 +443,7 @@ export const useAppStore = defineStore('app', () => {
 
   return {
     athenaConsoleAdd,
+    athenaConsoleReauth,
     // State
     sidebarCollapsed,
     mobileOpen,
