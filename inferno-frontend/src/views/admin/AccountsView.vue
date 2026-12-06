@@ -471,13 +471,21 @@
       @close="showAthenaAdd = false"
       @added="reload"
     />
+    <AthenaAddAccountModal
+      v-if="appStore.athenaConsoleReauth"
+      :show="athenaReauthName !== ''"
+      :suggested="athenaReauthName"
+      reauth
+      @close="athenaReauthName = ''"
+      @added="reload"
+    />
     <CreateAccountModal :show="showCreate" :proxies="proxies" :groups="groups" @close="showCreate = false" @created="reload" />
     <EditAccountModal :show="showEdit" :account="edAcc" :proxies="proxies" :groups="groups" @close="showEdit = false" @updated="handleAccountUpdated" />
     <ReAuthAccountModal :show="showReAuth" :account="reAuthAcc" @close="closeReAuthModal" @reauthorized="handleAccountUpdated" />
     <AccountTestModal :show="showTest" :account="testingAcc" @close="closeTestModal" />
     <AccountStatsModal :show="showStats" :account="statsAcc" @close="closeStatsModal" />
     <ScheduledTestsPanel :show="showSchedulePanel" :account-id="scheduleAcc?.id ?? null" :model-options="scheduleModelOptions" @close="closeSchedulePanel" />
-    <AccountActionMenu :show="menu.show" :account="menu.acc" :position="menu.pos" :anchor-rect="menu.anchorRect" @close="menu.show = false" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="handleRecoverState" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" />
+    <AccountActionMenu :show="menu.show" :account="menu.acc" :position="menu.pos" :anchor-rect="menu.anchorRect" @close="menu.show = false" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="handleRecoverState" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" :athena-reauth="appStore.athenaConsoleReauth" @athena-reauth="openAthenaReauth" />
     <SyncFromCrsModal :show="showSync" @close="showSync = false" @synced="reload" />
     <ImportDataModal :show="showImportData" @close="showImportData = false" @imported="handleDataImported" />
     <BulkEditAccountModal
@@ -611,6 +619,11 @@ const selTypes = computed<AccountType[]>(() => {
 const showCreate = ref(false)
 // OC-482 item 2: next free token-service name (a0, a1, ... from the mirrored rows' extra.athena_slot).
 const showAthenaAdd = ref(false)
+// OC-625: the mirrored row whose sign-in is being re-authorized by code ('' = dialog closed).
+const athenaReauthName = ref('')
+const openAthenaReauth = (a: Account) => {
+  athenaReauthName.value = String((a.extra as Record<string, unknown> | undefined)?.athena_slot ?? '')
+}
 const showEdit = ref(false)
 const showSync = ref(false)
 const showImportData = ref(false)

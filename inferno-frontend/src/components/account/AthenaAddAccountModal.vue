@@ -1,18 +1,25 @@
 <template>
-  <BaseDialog :show="show" :title="t('admin.accounts.athenaAdd.title')" width="normal" @close="close">
+  <BaseDialog
+    :show="show"
+    :title="reauth ? t('admin.accounts.athenaAdd.reauthTitle', { name: suggested }) : t('admin.accounts.athenaAdd.title')"
+    width="normal"
+    @close="close"
+  >
     <div class="space-y-4" data-testid="athena-add">
-      <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('admin.accounts.athenaAdd.intro') }}</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400">
+        {{ reauth ? t('admin.accounts.athenaAdd.reauthIntro') : t('admin.accounts.athenaAdd.intro') }}
+      </p>
 
       <div v-if="!status" class="space-y-2">
         <label class="input-label" for="athena-add-name">{{ t('admin.accounts.athenaAdd.name') }}</label>
-        <input id="athena-add-name" v-model.trim="name" class="input" data-testid="athena-add-name" />
+        <input id="athena-add-name" v-model.trim="name" class="input" data-testid="athena-add-name" :readonly="reauth" />
         <p v-if="error" class="text-sm text-red-600" data-testid="athena-add-error">{{ error }}</p>
       </div>
 
       <div v-else class="space-y-3" data-testid="athena-add-status">
         <p v-if="status.state === 'starting'">{{ t('admin.accounts.athenaAdd.starting') }}</p>
         <template v-else-if="status.state === 'waiting_for_sign_in'">
-          <p>{{ t('admin.accounts.athenaAdd.open') }}</p>
+          <p>{{ reauth ? t('admin.accounts.athenaAdd.reauthOpen') : t('admin.accounts.athenaAdd.open') }}</p>
           <a
             :href="status.verification_url"
             target="_blank"
@@ -24,7 +31,9 @@
           <p class="font-mono text-2xl tracking-widest" data-testid="athena-add-code">{{ status.user_code }}</p>
           <p class="text-xs text-gray-500">{{ t('admin.accounts.athenaAdd.expires') }}</p>
         </template>
-        <p v-else-if="status.state === 'added'" class="text-green-600">{{ t('admin.accounts.athenaAdd.added') }}</p>
+        <p v-else-if="status.state === 'added'" class="text-green-600">
+          {{ reauth ? t('admin.accounts.athenaAdd.reauthDone') : t('admin.accounts.athenaAdd.added') }}
+        </p>
         <p v-else-if="status.state === 'expired'" class="text-amber-600">{{ t('admin.accounts.athenaAdd.expired') }}</p>
         <p v-else class="text-red-600">{{ t('admin.accounts.athenaAdd.failed') }}</p>
         <p v-if="error" class="text-sm text-red-600" data-testid="athena-add-error">{{ error }}</p>
@@ -60,9 +69,12 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
 import { useStepUp, isStepUpBlocked, isStepUpCancelled, stepUpBlockReason } from '@/composables/useStepUp'
 
-const props = withDefaults(defineProps<{ show: boolean; suggested?: string; pollMs?: number }>(), {
+// OC-625: reauth = sign the EXISTING account `suggested` in again (name fixed); the old sign-in keeps serving until the
+// new one succeeds, then the token service swaps it in.
+const props = withDefaults(defineProps<{ show: boolean; suggested?: string; pollMs?: number; reauth?: boolean }>(), {
   suggested: '',
-  pollMs: 3000
+  pollMs: 3000,
+  reauth: false
 })
 const emit = defineEmits<{ close: []; added: [name: string] }>()
 const { t } = useI18n()
@@ -108,7 +120,9 @@ async function start() {
   busy.value = true
   error.value = ''
   try {
-    status.value = await stepUp.run(() => adminAPI.accounts.athenaAddStart(name.value))
+    status.value = await stepUp.run(() =>
+      props.reauth ? adminAPI.accounts.athenaAddStart(name.value, true) : adminAPI.accounts.athenaAddStart(name.value)
+    )
     timer = setTimeout(poll, props.pollMs)
   } catch (e) {
     status.value = null

@@ -108,3 +108,49 @@ describe('OC-482 AthenaAddAccountModal: add a voice account by device sign-in', 
     expect(w.get('[data-testid="athena-add-error"]').text()).toBe('another add is running')
   })
 })
+
+describe('OC-625 AthenaAddAccountModal in reauth mode: sign an existing account in again', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    startMock.mockReset()
+    statusMock.mockReset()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const openReauth = (name = 'a9') =>
+    mount(AthenaAddAccountModal, {
+      props: { show: true, suggested: name, pollMs: 50, reauth: true },
+      global: { stubs: { BaseDialog: BaseDialogStub, TotpStepUpDialog: true } }
+    })
+
+  it('fixes the name, starts with the reauth flag and shows the code', async () => {
+    startMock.mockResolvedValue({ name: 'a9', state: 'starting', mode: 'reauth' })
+    statusMock.mockResolvedValue({
+      name: 'a9', state: 'waiting_for_sign_in', mode: 'reauth',
+      verification_url: 'https://auth.example.test/codex/device', user_code: 'WXYZ-98765'
+    })
+    const w = openReauth()
+    const input = w.get('[data-testid="athena-add-name"]')
+    expect((input.element as HTMLInputElement).value).toBe('a9')
+    expect(input.attributes('readonly')).toBeDefined()
+    await w.get('[data-testid="athena-add-start"]').trigger('click')
+    await flushPromises()
+    expect(startMock).toHaveBeenCalledWith('a9', true)
+    await vi.advanceTimersByTimeAsync(60)
+    await flushPromises()
+    expect(w.get('[data-testid="athena-add-code"]').text()).toBe('WXYZ-98765')
+    expect(w.text()).toContain('admin.accounts.athenaAdd.reauthOpen')
+  })
+
+  it('says re-authorized when it ends and tells the page to reload', async () => {
+    startMock.mockResolvedValue({ name: 'a9', state: 'starting', mode: 'reauth' })
+    statusMock.mockResolvedValue({ name: 'a9', state: 'added', mode: 'reauth' })
+    const w = openReauth()
+    await w.get('[data-testid="athena-add-start"]').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(60)
+    await flushPromises()
+    expect(w.text()).toContain('admin.accounts.athenaAdd.reauthDone')
+    expect(w.emitted('added')?.[0]).toEqual(['a9'])
+  })
+})

@@ -20,8 +20,11 @@ var athenaAddName = regexp.MustCompile(`^a\d{1,3}$`)
 // athenaAddOn is the switch ATHENA_CONSOLE_ACCOUNT_ADD=1; off = both routes answer 404, as before this change.
 var athenaAddOn = func() bool { return os.Getenv("ATHENA_CONSOLE_ACCOUNT_ADD") == "1" }
 
+// athenaReauthOn is the switch ATHENA_CONSOLE_ACCOUNT_REAUTH=1 (OC-625); off = {"reauth": true} answers 404.
+var athenaReauthOn = func() bool { return os.Getenv("ATHENA_CONSOLE_ACCOUNT_REAUTH") == "1" }
+
 // athenaAddFields are the only fields of the relay's answer that reach the browser.
-var athenaAddFields = []string{"name", "state", "age_s", "verification_url", "user_code"}
+var athenaAddFields = []string{"name", "state", "age_s", "verification_url", "user_code", "mode"}
 
 func athenaAddView(out map[string]any) map[string]any {
 	view := make(map[string]any, len(athenaAddFields))
@@ -49,15 +52,24 @@ func (h *AccountHandler) AthenaConsoleAddStart(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Name string `json:"name"`
+		Name   string `json:"name"`
+		Reauth bool   `json:"reauth"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil || !athenaAddName.MatchString(req.Name) {
 		response.Error(c, http.StatusBadRequest, "name must look like a10")
 		return
 	}
+	if req.Reauth && !athenaReauthOn() { // OC-625 off: a re-authorize request is not a route here
+		response.Error(c, http.StatusNotFound, "not found")
+		return
+	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
 	defer cancel()
-	out, err := client.StartAdd(ctx, req.Name)
+	start := client.StartAdd
+	if req.Reauth {
+		start = client.StartReauth
+	}
+	out, err := start(ctx, req.Name)
 	if err != nil {
 		athenaConsoleError(c, err)
 		return

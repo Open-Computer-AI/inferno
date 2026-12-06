@@ -169,6 +169,12 @@ func (c *Client) StartAdd(ctx context.Context, name string) (map[string]any, err
 	return c.do(ctx, http.MethodPost, "/account/add", map[string]any{"name": name})
 }
 
+// StartReauth (OC-625) signs an EXISTING account in again: the token service stages the new sign-in and swaps it in
+// only when it succeeds (account_tool.py reauth). Same status route as an add.
+func (c *Client) StartReauth(ctx context.Context, name string) (map[string]any, error) {
+	return c.do(ctx, http.MethodPost, "/account/add", map[string]any{"name": name, "reauth": true})
+}
+
 // AddStatus reports a started add: state, and while waiting the verification link and the one-time user code.
 func (c *Client) AddStatus(ctx context.Context, name string) (map[string]any, error) {
 	return c.do(ctx, http.MethodGet, "/account/add/"+url.PathEscape(name), nil)

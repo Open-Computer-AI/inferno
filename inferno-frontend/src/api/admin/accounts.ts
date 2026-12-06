@@ -1145,11 +1145,14 @@ export interface AthenaAddStatus {
   age_s?: number
   verification_url?: string
   user_code?: string
+  /** OC-625: "reauth" when this signs an existing account in again. */
+  mode?: 'reauth'
 }
 
-/** OC-482 item 2: start a device sign-in for a new voice account (e.g. "a10") on the token service. */
-export async function athenaAddStart(name: string): Promise<AthenaAddStatus> {
-  const { data } = await apiClient.post<AthenaAddStatus>('/admin/accounts/athena-add', { name })
+/** OC-482 item 2: start a device sign-in for a new voice account (e.g. "a10") on the token service.
+ * OC-625: reauth = sign an EXISTING account in again (the token service swaps the new sign-in in only when it succeeds). */
+export async function athenaAddStart(name: string, reauth = false): Promise<AthenaAddStatus> {
+  const { data } = await apiClient.post<AthenaAddStatus>('/admin/accounts/athena-add', reauth ? { name, reauth: true } : { name })
   return data
 }
 

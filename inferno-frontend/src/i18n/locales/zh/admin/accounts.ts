@@ -13,7 +13,13 @@ export default {
         added: '已添加：账号已登录、已加载并通过检查。',
         expired: '验证码已过期或登录已取消。请重新开始以获取新验证码。',
         failed: '登录已结束，但账号未通过检查。请查看令牌服务日志。',
-        close: '关闭'
+        close: '关闭',
+        reauthMenu: '重新授权（验证码登录）',
+        reauthMenuNeeded: '需要重新登录：重新授权',
+        reauthTitle: '重新授权 {name}',
+        reauthIntro: '用验证码为此账号重新登录。新登录成功前，当前登录继续服务通话；成功后令牌服务会替换为新登录并保留旧的。',
+        reauthOpen: '在无痕窗口中打开登录页面，以此账号登录，并输入以下验证码：',
+        reauthDone: '已重新授权：新登录已启用、已加载并通过检查。'
       },
       fromModel: '源模型',
       toModel: '目标模型',

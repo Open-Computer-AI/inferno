@@ -22,3 +22,22 @@ func TestAddEnabledNeedsAConfiguredConsoleAndTheSwitch(t *testing.T) {
 		t.Fatal("configured console + switch: must be on")
 	}
 }
+
+func TestReauthEnabledNeedsAddAndItsOwnSwitch(t *testing.T) {
+	t.Setenv("ATHENA_CONSOLE_RELAY_URL", "http://relay")
+	t.Setenv("ATHENA_CONSOLE_RELAY_KEY_FILE", "/run/secrets/relay.key")
+	t.Setenv("ATHENA_CONSOLE_ACCOUNT_ADD", "")
+	t.Setenv("ATHENA_CONSOLE_ACCOUNT_REAUTH", "1")
+	if ReauthEnabled() {
+		t.Fatal("add off: reauth must be off")
+	}
+	t.Setenv("ATHENA_CONSOLE_ACCOUNT_ADD", "1")
+	t.Setenv("ATHENA_CONSOLE_ACCOUNT_REAUTH", "")
+	if ReauthEnabled() {
+		t.Fatal("reauth switch unset: must be off")
+	}
+	t.Setenv("ATHENA_CONSOLE_ACCOUNT_REAUTH", "1")
+	if !ReauthEnabled() {
+		t.Fatal("add + reauth on a console: must be on")
+	}
+}

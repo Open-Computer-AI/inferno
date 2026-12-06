@@ -22,7 +22,7 @@
         <template v-if="account">
           <!-- Group 1, inspect: read-only / diagnostic actions, always available. -->
           <div class="am-group">
-            <button type="button" role="menuitem" class="am-item" @click="$emit('test', account); $emit('close')">
+            <button v-if="!athenaMirror" type="button" role="menuitem" class="am-item" @click="$emit('test', account); $emit('close')">
               <i class="hgi-stroke hgi-play" aria-hidden="true" />
               <span>{{ t('admin.accounts.testConnection') }}</span>
             </button>
@@ -66,11 +66,25 @@
           <!-- Group 3, re-auth: credential actions. 影子账号不持凭据:重授权/刷新
                token 对其无效(后端拒绝),故隐藏(外审 G4)。 -->
           <div v-if="showReauthGroup" class="am-group">
-            <button type="button" role="menuitem" class="am-item" @click="$emit('reauth', account); $emit('close')">
+            <!-- OC-625: a mirrored voice-account row (the token service holds its sign-in) re-authorizes by sign-in code
+                 through the token service; upstream's items would make this install a second holder, so they are hidden. -->
+            <button
+              v-if="athenaMirror"
+              type="button"
+              role="menuitem"
+              class="am-item"
+              :class="{ 'font-semibold text-amber-600': athenaNeedsSignIn }"
+              data-testid="athena-reauth"
+              @click="$emit('athena-reauth', account); $emit('close')"
+            >
+              <i class="hgi-stroke hgi-link-01" aria-hidden="true" />
+              <span>{{ athenaNeedsSignIn ? t('admin.accounts.athenaAdd.reauthMenuNeeded') : t('admin.accounts.athenaAdd.reauthMenu') }}</span>
+            </button>
+            <button v-if="!athenaMirror" type="button" role="menuitem" class="am-item" @click="$emit('reauth', account); $emit('close')">
               <i class="hgi-stroke hgi-link-01" aria-hidden="true" />
               <span>{{ t('admin.accounts.reAuthorize') }}</span>
             </button>
-            <button type="button" role="menuitem" class="am-item" @click="$emit('refresh-token', account); $emit('close')">
+            <button v-if="!athenaMirror" type="button" role="menuitem" class="am-item" @click="$emit('refresh-token', account); $emit('close')">
               <i class="hgi-stroke hgi-refresh" aria-hidden="true" />
               <span>{{ t('admin.accounts.refreshToken') }}</span>
             </button>
@@ -121,12 +135,19 @@ const props = withDefaults(defineProps<{
   position?: { top: number; left: number } | null
   /** Trigger geometry used to measure and place the rendered menu. */
   anchorRect?: DOMRect | null
+  /** OC-625: the console's reauth switch (public setting athena_console_reauth); false = the upstream menu. */
+  athenaReauth?: boolean
 }>(), {
   position: null,
-  anchorRect: null
+  anchorRect: null,
+  athenaReauth: false
 })
-const emit = defineEmits(['close', 'test', 'stats', 'schedule', 'duplicate', 'reauth', 'refresh-token', 'recover-state', 'reset-quota', 'set-privacy', 'create-spark-shadow'])
+const emit = defineEmits(['close', 'test', 'stats', 'schedule', 'duplicate', 'reauth', 'refresh-token', 'recover-state', 'reset-quota', 'set-privacy', 'create-spark-shadow', 'athena-reauth'])
 const { t } = useI18n()
+// OC-625: a row mirrored from the Athena token service (extra.athena_slot "a9"), with the console's reauth switch on.
+const athenaExtra = computed(() => (props.account?.extra ?? {}) as Record<string, unknown>)
+const athenaMirror = computed(() => props.athenaReauth && /^a\d{1,3}$/.test(String(athenaExtra.value.athena_slot ?? '')))
+const athenaNeedsSignIn = computed(() => athenaMirror.value && athenaExtra.value.athena_needs_sign_in === true)
 const canDuplicate = computed(() => {
   if (!props.account || props.account.parent_account_id != null) return false
   return ['apikey', 'upstream', 'bedrock', 'service_account'].includes(props.account.type)
@@ -171,6 +192,7 @@ const showChangeStateGroup = computed(() =>
 )
 const showReauthGroup = computed(() => {
   if (!props.account) return false
+  if (athenaMirror.value) return true
   return (props.account.type === 'oauth' || props.account.type === 'setup-token') && !isShadow.value
 })
 
