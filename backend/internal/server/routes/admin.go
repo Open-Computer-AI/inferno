@@ -376,6 +376,10 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		// restricted admin-key catalogue, so only an admin session (with step-up) can start one.
 		accounts.POST("/athena-add", gin.HandlerFunc(stepUpAuth), h.Admin.Account.AthenaConsoleAddStart)
 		accounts.GET("/athena-add/:name", h.Admin.Account.AthenaConsoleAddStatus)
+		accounts.GET("/athena-capacity", h.Admin.Account.AthenaConsoleCapacity)
+		accounts.POST("/athena-refresh", h.Admin.Account.AthenaConsoleRefresh)
+		accounts.POST("/athena-reset-bulk", gin.HandlerFunc(stepUpAuth), h.Admin.Account.AthenaConsoleResetBulk)
+		accounts.POST("/athena-heal-stale", gin.HandlerFunc(stepUpAuth), h.Admin.Account.AthenaConsoleHealStale)
 		accounts.GET("/:id", h.Admin.Account.GetByID)
 		accounts.GET("/:id/claude/reset-credits", h.Admin.Account.ClaudeResetCredits)
 		// Same protection as the Codex reset-quota route (admin auth, audit, compliance guard).

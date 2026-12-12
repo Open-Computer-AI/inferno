@@ -180,6 +180,29 @@ func (c *Client) AddStatus(ctx context.Context, name string) (map[string]any, er
 	return c.do(ctx, http.MethodGet, "/account/add/"+url.PathEscape(name), nil)
 }
 
+// Capacity returns live voice capacity across Token Authority accounts and Agent 37 regional call boxes.
+func (c *Client) Capacity(ctx context.Context) (map[string]any, error) {
+	return c.do(ctx, http.MethodGet, "/capacity", nil)
+}
+
+// RefreshAccounts triggers an immediate live usage poll on the token authority and returns refreshed capacity.
+func (c *Client) RefreshAccounts(ctx context.Context) (map[string]any, error) {
+	return c.do(ctx, http.MethodPost, "/accounts/refresh", map[string]any{})
+}
+
+// ResetBulk redeems one banked reset on each eligible low/rate-limited (or explicitly listed) paid account.
+func (c *Client) ResetBulk(ctx context.Context, body map[string]any) (map[string]any, error) {
+	if body == nil {
+		body = map[string]any{}
+	}
+	return c.do(ctx, http.MethodPost, "/accounts/reset-bulk", body)
+}
+
+// HealStaleBoxes safely sleeps stale no-heartbeat Agent 37 boxes (live == 0, stale_s >= 300).
+func (c *Client) HealStaleBoxes(ctx context.Context) (map[string]any, error) {
+	return c.do(ctx, http.MethodPost, "/fleet/heal-stale", map[string]any{})
+}
+
 // Int reads a JSON number field as an int (0 when absent).
 func Int(m map[string]any, key string) int {
 	if v, ok := m[key].(float64); ok {

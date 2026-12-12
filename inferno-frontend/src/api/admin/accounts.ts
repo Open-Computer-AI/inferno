@@ -1162,9 +1162,123 @@ export async function athenaAddStatus(name: string): Promise<AthenaAddStatus> {
   return data
 }
 
+export interface AthenaBoxStatus {
+  name: string
+  region: string
+  state: string
+  heartbeat: boolean
+  live: number
+  cap: number
+  browser?: boolean
+  stale_s?: number
+  idle_s?: number
+}
+
+export interface AthenaRegionFleet {
+  region: string
+  warm_boxes: number
+  sleeping_boxes: number
+  stale_boxes: number
+  warm_slots: number
+  live_calls: number
+  queued_calls: number
+  max_burst_slots: number
+  boxes: AthenaBoxStatus[]
+}
+
+export interface AthenaCapacityResponse {
+  ts: number
+  accounts: {
+    paid_total: number
+    paid_in_rotation: number
+    paid_slots_used: number
+    paid_slots_cap: number
+    paid_slots_free: number
+    free_total: number
+    free_in_pool: number
+    free_slots_cap: number
+    banked_resets_paid: number
+    avg_weekly_left_pct: number | null
+    low_accounts: Array<{
+      account: number
+      name: string
+      email: string
+      weekly_left_pct: number | null
+      weekly_resets: number
+      in_rotation: boolean
+      usage_out_min: number
+    }>
+    needs_sign_in: Array<{
+      account: number
+      name: string
+      email: string
+      pool: string
+      out_reason: string
+    }>
+    eligible_bulk_reset: Array<{
+      account: number
+      name: string
+      email: string
+      weekly_left_pct: number | null
+      weekly_resets: number
+    }>
+    auto_reset_enabled: boolean
+    heal_401_enabled: boolean
+  }
+  fleet: {
+    warm_boxes: number
+    sleeping_boxes: number
+    stale_boxes: number
+    warm_call_slots: number
+    max_burst_slots: number
+    live_calls: number
+    queued_calls: number
+    regions: Record<string, AthenaRegionFleet>
+    boxes: AthenaBoxStatus[]
+  }
+  effective: {
+    live_calls: number
+    instant_warm_slots: number
+    max_account_slots: number
+    max_burst_slots: number
+    effective_concurrent_cap: number
+    headroom_pct: number
+    bottleneck: string
+    recommendation: string
+  }
+}
+
+export async function getAthenaCapacity(): Promise<AthenaCapacityResponse> {
+  const { data } = await apiClient.get<AthenaCapacityResponse>('/admin/accounts/athena-capacity')
+  return data
+}
+
+export async function refreshAthenaAccounts(): Promise<{ polled: number; capacity: AthenaCapacityResponse }> {
+  const { data } = await apiClient.post<{ polled: number; capacity: AthenaCapacityResponse }>('/admin/accounts/athena-refresh', {})
+  return data
+}
+
+export async function resetAthenaAccountsBulk(payload?: { accounts?: Array<number | string>; max_weekly_left_pct?: number }): Promise<{
+  attempted: number
+  reset_count: number
+  results: Array<{ account: number; name: string; email: string; status: number; result: unknown; weekly_left_pct: number | null; weekly_resets: number | null }>
+}> {
+  const { data } = await apiClient.post('/admin/accounts/athena-reset-bulk', payload ?? {})
+  return data
+}
+
+export async function healAthenaStaleBoxes(): Promise<{ healed: Array<{ box: string; ok: boolean; error?: string }>; count: number }> {
+  const { data } = await apiClient.post('/admin/accounts/athena-heal-stale', {})
+  return data
+}
+
 export const accountsAPI = {
   athenaAddStart,
   athenaAddStatus,
+  getAthenaCapacity,
+  refreshAthenaAccounts,
+  resetAthenaAccountsBulk,
+  healAthenaStaleBoxes,
   list,
   listWithEtag,
   getUpstreamBillingRatesWithEtag,

@@ -228,7 +228,19 @@ const updateCredits = (usage: OpenAIQuotaUsage | null) => {
 // treated as absent, which keeps the reset button gated on a live query.
 const readCachedResetCredits = (account: Account): OpenAIQuotaUsage | null => {
   const cached = account.extra?.codex_reset_credit_snapshot
-  if (!cached || typeof cached !== 'object' || Array.isArray(cached)) return null
+  if (!cached || typeof cached !== 'object' || Array.isArray(cached)) {
+    const athenaResets = (account.extra as Record<string, unknown> | undefined)?.athena_weekly_resets
+    if (typeof athenaResets === 'number' && Number.isFinite(athenaResets) && athenaResets >= 0) {
+      return {
+        fetched_at: 0,
+        rate_limit_reset_credits: {
+          available_count: Math.floor(athenaResets),
+          credits: []
+        }
+      }
+    }
+    return null
+  }
 
   const { available_count: count, credits: rawCredits } = cached as {
     available_count?: unknown
