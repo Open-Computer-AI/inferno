@@ -278,8 +278,6 @@ const roleLabel = computed(() => (isAdmin.value ? t('shell.roleAdministrator') :
 
 // ---- feature flags -------------------------------------------------------
 const flagOpsMonitoring = () => adminSettingsStore.opsMonitoringEnabled
-const flagAdminPayment = () => adminSettingsStore.paymentEnabled
-const flagPluginManagement = () => adminSettingsStore.pluginManagementEnabled
 
 // ---- custom menu items ----------------------------------------------------
 const customMenuItemsForAdmin = computed(() =>
@@ -381,70 +379,29 @@ const personalGroups = computed((): NavGroup[] => (isSimpleMode.value ? [] : bui
 // Dashboard / Ops / Usage sit above any heading on purpose: they are where you
 // land and where you return between tasks, not a category you browse.
 function buildAdminGroups(): NavGroup[] {
-  const overview: NavRow[] = [{ path: '/admin/dashboard', label: t('nav.dashboard'), icon: 'hgi-dashboard-square-01' }]
+  const overview: NavRow[] = [
+    { path: '/admin/dashboard', label: t('nav.dashboard'), icon: 'hgi-dashboard-square-01' },
+    { path: '/admin/infra', label: 'Infra', icon: 'hgi-server-stack-02' }
+  ]
   if (flagOpsMonitoring()) overview.push({ path: '/admin/ops', label: t('nav.ops'), icon: 'hgi-pulse-01' })
   overview.push({ path: '/admin/usage', label: t('nav.usage'), icon: 'hgi-dashboard-speed-01' })
 
   const supply: NavRow[] = [
     { path: '/admin/accounts', label: t('nav.accounts'), icon: 'hgi-globe-02', id: 'sidebar-channel-manage' },
-    { path: '/admin/groups', label: t('nav.groups'), icon: 'hgi-folder-01', id: 'sidebar-group-manage' },
-    { path: '/admin/channels/pricing', label: t('nav.channels'), icon: 'hgi-plug-socket' }
+    { path: '/admin/groups', label: t('nav.groups'), icon: 'hgi-folder-01', id: 'sidebar-group-manage' }
   ]
-  if (isFeatureFlagEnabled(FeatureFlags.channelMonitor)) {
-    supply.push({ path: '/admin/channels/monitor', label: t('shell.monitor'), icon: 'hgi-activity-01' })
-  }
-  supply.push({ path: '/admin/proxies', label: t('nav.proxies'), icon: 'hgi-internet' })
 
   const customers: NavRow[] = [
     { path: '/admin/users', label: t('nav.users'), icon: 'hgi-user-multiple-02' }
   ]
-  if (isFeatureFlagEnabled(FeatureFlags.subscription)) {
-    customers.push({ path: '/admin/subscriptions', label: t('nav.subscriptions'), icon: 'hgi-credit-card' })
-  }
-  if (flagAdminPayment()) {
-    customers.push(
-      { path: '/admin/orders', label: t('nav.orderManagement'), icon: 'hgi-receipt-text' },
-      { path: '/admin/orders/plans', label: t('nav.paymentPlans'), icon: 'hgi-package-01' }
-    )
-  }
 
-  const revenue: NavRow[] = []
-  if (flagAdminPayment()) {
-    revenue.push({ path: '/admin/orders/dashboard', label: t('shell.paymentDashboard'), icon: 'hgi-chart-increase' })
-  }
-  revenue.push(
-    { path: '/admin/promo-codes', label: t('shell.promoCodes'), icon: 'hgi-tag-01' },
-    { path: '/admin/redeem', label: t('shell.redeemCodes'), icon: 'hgi-gift', id: 'sidebar-wallet' }
-  )
-  if (isFeatureFlagEnabled(FeatureFlags.affiliate)) {
-    revenue.push(
-      { path: '/admin/affiliates/invites', label: t('shell.affiliateInvites'), icon: 'hgi-user-add-01' },
-      { path: '/admin/affiliates/rebates', label: t('shell.affiliateRebates'), icon: 'hgi-money-receive-01' },
-      { path: '/admin/affiliates/transfers', label: t('shell.affiliateTransfers'), icon: 'hgi-exchange-01' }
-    )
-  }
-
-  const trust: NavRow[] = []
-  // Both rows sit behind riskControl: /admin/prompt-audit carries
-  // `requiresRiskControl` in the router, so with the flag off the row is a dead
-  // link that bounces the admin to /admin/settings.
-  if (isFeatureFlagEnabled(FeatureFlags.riskControl)) {
-    trust.push(
-      { path: '/admin/risk-control', label: t('shell.riskControl'), icon: 'hgi-shield-01' },
-      { path: '/admin/prompt-audit', label: t('shell.promptAudit'), icon: 'hgi-message-programming' }
-    )
-  }
-  trust.push({ path: '/admin/audit-logs', label: t('shell.auditLogs'), icon: 'hgi-audit-01' })
+  const trust: NavRow[] = [
+    { path: '/admin/audit-logs', label: t('shell.auditLogs'), icon: 'hgi-audit-01' }
+  ]
 
   const system: NavRow[] = [
-    { path: '/admin/announcements', label: t('nav.announcements'), icon: 'hgi-notification-01' },
     { path: '/admin/settings', label: t('nav.settings'), icon: 'hgi-settings-01' }
   ]
-  // Upstream renders this with an inline SVG component; our rows take an hgi
-  // icon name, so the entry is built in that idiom instead.
-  if (flagPluginManagement()) {
-    system.splice(1, 0, { path: '/admin/plugins', label: t('nav.plugins'), icon: 'hgi-plug-socket' })
-  }
   for (const cm of customMenuItemsForAdmin.value) {
     system.push({ path: `/custom/${cm.id}`, label: cm.label, icon: '', iconSvg: cm.icon_svg })
   }
@@ -453,7 +410,6 @@ function buildAdminGroups(): NavGroup[] {
     { key: 'overview', rows: overview },
     { key: 'supply', heading: t('shell.supply'), rows: supply },
     { key: 'customers', heading: t('shell.customers'), rows: customers },
-    { key: 'revenue', heading: t('shell.revenue'), rows: revenue },
     { key: 'trust', heading: t('shell.trust'), rows: trust },
     { key: 'system', heading: t('shell.system'), rows: system }
   ].filter((g) => g.rows.length > 0)

@@ -584,6 +584,17 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/infra',
+    name: 'AdminInfra',
+    component: () => import('@/views/admin/InfraView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Infrastructure',
+      description: 'Athena Voice capacity, Agent 37 boxes, AWS, and Azure infrastructure'
+    }
+  },
+  {
     path: '/admin/accounts',
     name: 'AdminAccounts',
     component: () => import('@/views/admin/AccountsView.vue'),

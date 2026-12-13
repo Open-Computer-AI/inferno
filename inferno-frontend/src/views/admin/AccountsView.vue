@@ -2,7 +2,6 @@
   <AppLayout>
     <TablePageLayout>
       <template #filters>
-        <AthenaCapacityBar @refreshed="reload" />
         <div class="flex flex-wrap-reverse items-start justify-between gap-3">
           <AccountTableFilters
             class="lg:w-auto lg:flex-1"
@@ -535,7 +534,6 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Checkbox from '@/components/common/Checkbox.vue'
 import { AthenaAddAccountModal, CreateAccountModal, EditAccountModal, BulkEditAccountModal, SyncFromCrsModal, TempUnschedStatusModal } from '@/components/account'
 import AccountTableActions from '@/components/admin/account/AccountTableActions.vue'
-import AthenaCapacityBar from '@/components/admin/account/AthenaCapacityBar.vue'
 import AccountTableFilters from '@/components/admin/account/AccountTableFilters.vue'
 import AccountBulkActionsBar from '@/components/admin/account/AccountBulkActionsBar.vue'
 import AccountActionMenu from '@/components/admin/account/AccountActionMenu.vue'
@@ -1116,6 +1114,7 @@ const {
   handlePageSizeChange: baseHandlePageSizeChange
 } = useTableLoader<AccountListItem, any>({
   fetchFn: adminAPI.accounts.list,
+  pageSize: 50,
   initialParams: {
     platform: '',
     type: '',
