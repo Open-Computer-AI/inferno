@@ -178,7 +178,8 @@ export default defineConfig(({ mode }) => {
         // checkAuthorize's request hits Vite's SPA fallback instead of
         // the backend and gets back index.html -- the flow was entirely
         // unusable under `npm run dev` until this was added.
-        '/oauth': {
+        // MCP consent is a signed-in Vue page, unlike the gateway's OAuth handler.
+        '^/oauth(?!/mcp/authorize/?(?:[?]|$))': {
           target: backendUrl,
           changeOrigin: true
         }

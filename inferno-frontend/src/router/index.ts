@@ -411,6 +411,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/oauth/mcp/authorize',
+    name: 'MCPOAuthAuthorize',
+    component: () => import('@/views/auth/MCPOAuthAuthorizeView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      hideInMenu: true,
+      title: 'Connect to Inferno',
+      titleKey: 'mcp.consentTitle'
+    }
+  },
+  {
     // Load-bearing path: OAuthDeviceService.RequestCode
     // (backend/internal/service/oauth_device_service.go) hardcodes
     // "{frontend_url}/device" as verification_uri, and the hermes CLI prints
