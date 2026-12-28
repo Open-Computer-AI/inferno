@@ -184,6 +184,16 @@ func (r *mcpOAuthRepository) consumeAndIssue(ctx context.Context, hash, grantID 
 	if _, err := tx.ExecContext(ctx, query, hash, at); err != nil {
 		return err
 	}
+	// A longer deadline must never be persisted for an administrator or writer.
+	// This runs after the original grant and refresh checks, in the same transaction.
+	if rotating && refresh != nil && refresh.ExpiresAt.After(grantExpiry) {
+		if refresh.ExpiresAt.After(at.Add(service.MCPOAuthPersonalIdleLifetime)) {
+			return service.ErrMCPOAuthNotFound
+		}
+		if err := mcpOAuthResult(tx.ExecContext(ctx, `UPDATE mcp_oauth_grants SET expires_at=$2 WHERE id=$1 AND scope='user' AND read_only AND revoked_at IS NULL AND expires_at>$3`, grantID, refresh.ExpiresAt, at)); err != nil {
+			return err
+		}
+	}
 	for _, credential := range []*service.MCPOAuthCredential{access, refresh} {
 		if credential == nil {
 			continue

@@ -27,6 +27,8 @@ const (
 	MCPOAuthAccessLifetime = 10 * time.Minute
 	MCPOAuthCodeLifetime   = 5 * time.Minute
 	MCPOAuthGrantLifetime  = 30 * 24 * time.Hour
+	// Personal read grants have no absolute end while the OAuth client keeps rotating.
+	MCPOAuthPersonalIdleLifetime = 90 * 24 * time.Hour
 	// last_used_at is advisory; writing it once per interval keeps requests read-only.
 	MCPOAuthTouchInterval = time.Minute
 
@@ -458,6 +460,9 @@ func (s *MCPOAuthService) Decide(ctx context.Context, userID int64, input MCPOAu
 	if input.ReadOnly != nil {
 		grant.ReadOnly = *input.ReadOnly
 	}
+	if grant.Scope == MCPScopeUser && grant.ReadOnly && containsMCPString(client.GrantTypes, "refresh_token") {
+		grant.ExpiresAt = now.Add(MCPOAuthPersonalIdleLifetime)
+	}
 	code := &MCPOAuthCode{Hash: hashMCPOAuthSecret(rawCode), GrantID: grant.ID, ClientID: grant.ClientID,
 		RedirectURI: input.Authorization.RedirectURI, Resource: resource, CodeChallenge: input.Authorization.CodeChallenge,
 		ExpiresAt: now.Add(MCPOAuthCodeLifetime)}
@@ -536,6 +541,13 @@ func (s *MCPOAuthService) Token(ctx context.Context, input MCPOAuthTokenInput, r
 		return nil, err
 	}
 	now := time.Now().UTC()
+	// Validate the original grant first. The repository rechecks both deadlines
+	// under lock and persists the new expiry only on a successful rotation.
+	if input.GrantType == "refresh_token" && grant.Scope == MCPScopeUser && grant.ReadOnly {
+		renewed := *grant
+		renewed.ExpiresAt = now.Add(MCPOAuthPersonalIdleLifetime)
+		grant = &renewed
+	}
 	result, access, refresh, err := newMCPOAuthTokens(grant, now, containsMCPString(client.GrantTypes, "refresh_token"))
 	if err != nil {
 		return nil, err

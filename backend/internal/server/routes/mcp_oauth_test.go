@@ -116,6 +116,9 @@ func (r *mcpOAuthRouteRepo) consume(hash, id string, now time.Time, access, refr
 	*usedAt = &now
 	r.credentials[access.Hash] = access
 	if refresh != nil {
+		if rotating && refresh.ExpiresAt.After(grant.ExpiresAt) {
+			grant.ExpiresAt = refresh.ExpiresAt
+		}
 		r.credentials[refresh.Hash] = refresh
 	}
 	return nil

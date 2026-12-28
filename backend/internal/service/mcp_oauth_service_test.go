@@ -112,6 +112,9 @@ func (r *mcpOAuthMemoryRepo) consume(hash, grantID string, now time.Time, access
 	*used = &now
 	r.credentials[access.Hash] = access
 	if refresh != nil {
+		if rotating && refresh.ExpiresAt.After(grant.ExpiresAt) {
+			grant.ExpiresAt = refresh.ExpiresAt
+		}
 		r.credentials[refresh.Hash] = refresh
 	}
 	return nil
@@ -345,7 +348,7 @@ func TestMCPOAuthRefreshRotationInheritsResourceAndDetectsReplay(t *testing.T) {
 	require.NoError(t, err, "ordinary refresh must preserve in-flight access credentials")
 	_, err = f.s.Authenticate(context.Background(), second.AccessToken)
 	require.NoError(t, err)
-	require.Equal(t, f.r.credentials[hashMCPOAuthSecret(first.RefreshToken)].ExpiresAt, f.r.credentials[hashMCPOAuthSecret(second.RefreshToken)].ExpiresAt)
+	require.False(t, f.r.credentials[hashMCPOAuthSecret(second.RefreshToken)].ExpiresAt.Before(f.r.credentials[hashMCPOAuthSecret(first.RefreshToken)].ExpiresAt))
 	_, err = f.s.Token(context.Background(), input, mcpTestResource)
 	requireMCPOAuthError(t, err, "invalid_grant")
 	_, err = f.s.Authenticate(context.Background(), second.AccessToken)
@@ -705,4 +708,47 @@ func TestRevokeAllUserTokensAlsoRevokesMCPGrants(t *testing.T) {
 	require.Equal(t, []int64{7}, revoker.userIDs)
 	revoker.err = errors.New("database unavailable")
 	require.ErrorIs(t, auth.RevokeAllUserTokens(context.Background(), 7), revoker.err)
+}
+
+func TestMCPOAuthRollingPersonalConsent(t *testing.T) {
+	for _, tc := range []struct {
+		name, scope       string
+		readOnly, rolling bool
+	}{
+		{"personal read", MCPScopeUser, true, true},
+		{"personal write", MCPScopeUser, false, false},
+		{"admin read", MCPScopeAdmin, true, false},
+		{"admin write", MCPScopeAdmin, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMCPOAuthFixture(t)
+			f.u.user.Role = RoleAdmin
+			ctx := context.Background()
+			first, err := f.s.Token(ctx, f.code(t, tc.scope, &tc.readOnly), mcpTestResource)
+			require.NoError(t, err)
+			old := f.r.credentials[hashMCPOAuthSecret(first.RefreshToken)]
+			grant := f.r.grants[old.GrantID]
+			lifetime := 30 * 24 * time.Hour
+			if tc.rolling {
+				lifetime = 90 * 24 * time.Hour
+			}
+			require.Equal(t, lifetime, grant.ExpiresAt.Sub(grant.CreatedAt))
+			// Simulate a legacy family near its original deadline.
+			deadline := time.Now().UTC().Add(2 * time.Minute)
+			grant.ExpiresAt = deadline
+			old.ExpiresAt = deadline
+			second, err := f.s.Token(ctx, MCPOAuthTokenInput{GrantType: "refresh_token", ClientID: f.client.ClientID, RefreshToken: first.RefreshToken}, mcpTestResource)
+			require.NoError(t, err)
+			next := f.r.credentials[hashMCPOAuthSecret(second.RefreshToken)]
+			require.Equal(t, grant.ExpiresAt, next.ExpiresAt)
+			require.Equal(t, deadline, old.ExpiresAt)
+			if tc.rolling {
+				require.WithinDuration(t, time.Now().Add(90*24*time.Hour), grant.ExpiresAt, time.Second)
+				require.Equal(t, int64(600), second.ExpiresIn)
+			} else {
+				require.Equal(t, deadline, grant.ExpiresAt)
+				require.LessOrEqual(t, second.ExpiresIn, int64(120))
+			}
+		})
+	}
 }

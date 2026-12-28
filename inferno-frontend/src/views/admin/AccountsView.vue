@@ -17,6 +17,11 @@
             @refresh="handleManualRefresh"
             @create="showCreate = true"
           >
+            <template #beforeCreate>
+              <button class="btn btn-secondary" data-testid="chatgpt-connections" @click="showChatGPT = true">
+                {{ t('mcp.connections') }}
+              </button>
+            </template>
             <template #after>
               <!-- OC-482 item 2: Athena console only -->
               <button
@@ -185,9 +190,126 @@
         </div>
       </template>
       <template #table>
+        <div
+          v-if="showPoolTabs"
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-gray-50/70 px-4 py-2.5 dark:border-dark-700 dark:bg-dark-900/40"
+          role="tablist"
+          aria-label="Account pool tables"
+          data-testid="account-pool-tabs"
+        >
+          <div class="inline-flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="activePoolTab === 'paid'"
+              data-testid="pool-tab-paid"
+              @click="setActivePoolTab('paid')"
+              :class="[
+                'inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                activePoolTab === 'paid'
+                  ? 'bg-white text-gray-900 shadow-sm ring-1 ring-inset ring-gray-200 dark:bg-dark-700 dark:text-white dark:ring-white/10'
+                  : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-dark-800 dark:hover:text-gray-200'
+              ]"
+            >
+              <span>Paid Accounts</span>
+              <span
+                :class="[
+                  'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
+                  activePoolTab === 'paid'
+                    ? 'bg-primary-100 text-primary-700 dark:bg-primary-500/20 dark:text-primary-300'
+                    : 'bg-gray-200/80 text-gray-700 dark:bg-dark-700 dark:text-gray-300'
+                ]"
+              >
+                {{ paidAccounts.length }}
+              </span>
+              <span
+                class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 tabular-nums dark:bg-emerald-500/15 dark:text-emerald-300"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {{ paidActiveCount }} active
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="activePoolTab === 'free'"
+              data-testid="pool-tab-free"
+              @click="setActivePoolTab('free')"
+              :class="[
+                'inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                activePoolTab === 'free'
+                  ? 'bg-white text-gray-900 shadow-sm ring-1 ring-inset ring-gray-200 dark:bg-dark-700 dark:text-white dark:ring-white/10'
+                  : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-dark-800 dark:hover:text-gray-200'
+              ]"
+            >
+              <span>Free Accounts</span>
+              <span
+                :class="[
+                  'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
+                  activePoolTab === 'free'
+                    ? 'bg-primary-100 text-primary-700 dark:bg-primary-500/20 dark:text-primary-300'
+                    : 'bg-gray-200/80 text-gray-700 dark:bg-dark-700 dark:text-gray-300'
+                ]"
+              >
+                {{ freeAccounts.length }}
+              </span>
+              <span
+                class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 tabular-nums dark:bg-emerald-500/15 dark:text-emerald-300"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {{ freeActiveCount }} active
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="activePoolTab === 'all'"
+              data-testid="pool-tab-all"
+              @click="setActivePoolTab('all')"
+              :class="[
+                'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                activePoolTab === 'all'
+                  ? 'bg-white text-gray-900 shadow-sm ring-1 ring-inset ring-gray-200 dark:bg-dark-700 dark:text-white dark:ring-white/10'
+                  : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-dark-800 dark:hover:text-gray-200'
+              ]"
+            >
+              <span>All</span>
+              <span
+                :class="[
+                  'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
+                  activePoolTab === 'all'
+                    ? 'bg-primary-100 text-primary-700 dark:bg-primary-500/20 dark:text-primary-300'
+                    : 'bg-gray-200/80 text-gray-700 dark:bg-dark-700 dark:text-gray-300'
+                ]"
+              >
+                {{ accounts.length }}
+              </span>
+            </button>
+          </div>
+          <div class="hidden text-xs text-gray-500 sm:block dark:text-gray-400">
+            <span v-if="activePoolTab === 'paid'">Paid pool · {{ paidTotalSlots }} total slots</span>
+            <span v-else-if="activePoolTab === 'free'">Free &amp; Go pool · {{ freeTotalSlots }} total slots</span>
+            <span v-else>{{ paidAccounts.length }} paid · {{ freeAccounts.length }} free</span>
+          </div>
+        </div>
+        <div
+          v-if="crossTabSearchHint"
+          class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-200"
+          data-testid="pool-tab-cross-hint"
+        >
+          <span>{{ crossTabSearchHint.message }}</span>
+          <button
+            type="button"
+            class="btn btn-secondary px-2.5 py-1 text-xs"
+            data-testid="pool-tab-cross-switch"
+            @click="setActivePoolTab(crossTabSearchHint.targetTab)"
+          >
+            {{ crossTabSearchHint.actionLabel }}
+          </button>
+        </div>
         <AccountBulkActionsBar
           :selected-ids="selIds"
-          :total-results="pagination.total"
+          :total-results="effectiveTotalResults"
           :selecting-all="selectingAllResults"
           :all-results-selected="allResultsSelected"
           @delete="handleBulkDelete"
@@ -205,7 +327,7 @@
         <DataTable
           ref="dataTableRef"
           :columns="cols"
-          :data="accounts"
+          :data="displayedAccounts"
           :loading="loading"
           row-key="id"
           :server-side-sort="true"
@@ -234,24 +356,33 @@
           </template>
           <template #cell-name="{ row, value }">
             <div class="flex flex-col">
-              <HelpTooltip
-                v-if="accountHomepageUrl(row)"
-                :content="accountHomepageUrl(row)"
-                width-class="w-max max-w-sm break-all"
-                class="-ml-1 self-start"
-              >
-                <template #trigger>
-                  <a
-                    :href="accountHomepageUrl(row)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="border-b border-dotted border-gray-300 font-medium text-gray-900 dark:border-dark-600 dark:text-white"
-                  >
-                    {{ value }}
-                  </a>
-                </template>
-              </HelpTooltip>
-              <span v-else class="font-medium text-gray-900 dark:text-white">{{ value }}</span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <HelpTooltip
+                  v-if="accountHomepageUrl(row)"
+                  :content="accountHomepageUrl(row)"
+                  width-class="w-max max-w-sm break-all"
+                  class="-ml-1 self-start"
+                >
+                  <template #trigger>
+                    <a
+                      :href="accountHomepageUrl(row)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="border-b border-dotted border-gray-300 font-medium text-gray-900 dark:border-dark-600 dark:text-white"
+                    >
+                      {{ value }}
+                    </a>
+                  </template>
+                </HelpTooltip>
+                <span v-else class="font-medium text-gray-900 dark:text-white">{{ value }}</span>
+                <span
+                  v-if="getAthenaPlanBadge(row)"
+                  :class="['inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', getAthenaPlanBadge(row)?.className]"
+                  data-testid="athena-plan-badge"
+                >
+                  {{ getAthenaPlanBadge(row)?.label }}
+                </span>
+              </div>
               <span
                 v-if="accountDisplayEmail(row)"
                 class="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[200px]"
@@ -462,7 +593,7 @@
         </DataTable>
         </div>
       </template>
-      <template #pagination><Pagination v-if="pagination.total > 0" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" /></template>
+      <template #pagination><Pagination v-if="effectivePaginationTotal > 0" :page="pagination.page" :total="effectivePaginationTotal" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" /></template>
     </TablePageLayout>
     <AthenaAddAccountModal
       v-if="appStore.athenaConsoleAdd"
@@ -479,6 +610,7 @@
       @close="athenaReauthName = ''"
       @added="reload"
     />
+    <ChatGPTConnections v-if="showChatGPT" @close="showChatGPT = false" />
     <CreateAccountModal :show="showCreate" :proxies="proxies" :groups="groups" @close="showCreate = false" @created="reload" />
     <EditAccountModal :show="showEdit" :account="edAcc" :proxies="proxies" :groups="groups" @close="showEdit = false" @updated="handleAccountUpdated" />
     <ReAuthAccountModal :show="showReAuth" :account="reAuthAcc" @close="closeReAuthModal" @reauthorized="handleAccountUpdated" />
@@ -533,6 +665,7 @@ import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Checkbox from '@/components/common/Checkbox.vue'
 import { AthenaAddAccountModal, CreateAccountModal, EditAccountModal, BulkEditAccountModal, SyncFromCrsModal, TempUnschedStatusModal } from '@/components/account'
+import ChatGPTConnections from '@/components/admin/account/ChatGPTConnections.vue'
 import AccountTableActions from '@/components/admin/account/AccountTableActions.vue'
 import AccountTableFilters from '@/components/admin/account/AccountTableFilters.vue'
 import AccountBulkActionsBar from '@/components/admin/account/AccountBulkActionsBar.vue'
@@ -616,6 +749,7 @@ const selTypes = computed<AccountType[]>(() => {
   )
   return [...types]
 })
+const showChatGPT = ref(false)
 const showCreate = ref(false)
 // OC-482 item 2: next free token-service name (a0, a1, ... from the mirrored rows' extra.athena_slot).
 const showAthenaAdd = ref(false)
@@ -1137,6 +1271,79 @@ const athenaNextName = computed(() => {
   return `a${top + 1}`
 })
 
+type AccountPoolTab = 'paid' | 'free' | 'all'
+const activePoolTab = ref<AccountPoolTab>('paid')
+
+const isFreePoolAccount = (account: AccountListItem): boolean => {
+  const extra = account.extra as Record<string, unknown> | undefined
+  const pool = typeof extra?.athena_pool === 'string' ? extra.athena_pool.trim().toLowerCase() : ''
+  if (pool === 'free') return true
+  if (pool === 'paid') return false
+  const plan = typeof extra?.athena_plan === 'string' ? extra.athena_plan.trim().toLowerCase() : ''
+  if (plan === 'free' || plan === 'go') return true
+  if (plan) return false
+  const groupNames = accountGroupsForRow(account).map(group => group.name.toLowerCase())
+  if (groupNames.some(name => name.includes('free'))) return true
+  return false
+}
+
+const paidAccounts = computed(() => accounts.value.filter(account => !isFreePoolAccount(account)))
+const freeAccounts = computed(() => accounts.value.filter(account => isFreePoolAccount(account)))
+const showPoolTabs = computed(() => {
+  if (freeAccounts.value.length > 0) return true
+  return accounts.value.some(account => {
+    const extra = account.extra as Record<string, unknown> | undefined
+    return typeof extra?.athena_pool === 'string' && extra.athena_pool.trim() !== ''
+  })
+})
+const paidActiveCount = computed(() =>
+  paidAccounts.value.filter(account => account.status === 'active' && account.schedulable).length
+)
+const freeActiveCount = computed(() =>
+  freeAccounts.value.filter(account => account.status === 'active' && account.schedulable).length
+)
+const paidTotalSlots = computed(() =>
+  paidAccounts.value.reduce((sum, account) => sum + (Number(account.concurrency) || 0), 0)
+)
+const freeTotalSlots = computed(() =>
+  freeAccounts.value.reduce((sum, account) => sum + (Number(account.concurrency) || 0), 0)
+)
+const displayedAccounts = computed(() => {
+  if (!showPoolTabs.value || activePoolTab.value === 'all') return accounts.value
+  return activePoolTab.value === 'free' ? freeAccounts.value : paidAccounts.value
+})
+const isSinglePagePoolSlice = computed(
+  () => showPoolTabs.value && activePoolTab.value !== 'all' && pagination.total <= pagination.page_size
+)
+const effectiveTotalResults = computed(() =>
+  isSinglePagePoolSlice.value ? displayedAccounts.value.length : pagination.total
+)
+const effectivePaginationTotal = computed(() =>
+  isSinglePagePoolSlice.value ? displayedAccounts.value.length : pagination.total
+)
+const crossTabSearchHint = computed(() => {
+  if (!showPoolTabs.value || loading.value || displayedAccounts.value.length > 0 || accounts.value.length === 0) {
+    return null
+  }
+  if (activePoolTab.value === 'paid' && freeAccounts.value.length > 0) {
+    const count = freeAccounts.value.length
+    return {
+      targetTab: 'free' as AccountPoolTab,
+      message: `No matching accounts in Paid Accounts — ${count} matching ${count === 1 ? 'account' : 'accounts'} found in Free Accounts.`,
+      actionLabel: 'View Free Accounts'
+    }
+  }
+  if (activePoolTab.value === 'free' && paidAccounts.value.length > 0) {
+    const count = paidAccounts.value.length
+    return {
+      targetTab: 'paid' as AccountPoolTab,
+      message: `No matching accounts in Free Accounts — ${count} matching ${count === 1 ? 'account' : 'accounts'} found in Paid Accounts.`,
+      actionLabel: 'View Paid Accounts'
+    }
+  }
+  return null
+})
+
 const {
   selectedSet,
   selectedIds: selIds,
@@ -1152,12 +1359,12 @@ const {
   selectVisible: selectCurrentPage,
   batchUpdate
 } = useTableSelection<Account>({
-  rows: accounts,
+  rows: displayedAccounts,
   getId: (account) => account.id
 })
 
 const someVisibleSelected = computed(
-  () => !allVisibleSelected.value && accounts.value.some(account => isSelected(account.id))
+  () => !allVisibleSelected.value && displayedAccounts.value.some(account => isSelected(account.id))
 )
 
 const selectingAllResults = ref(false)
@@ -1176,13 +1383,34 @@ const clearSelection = () => {
   clearSelectedIds()
 }
 
+const setActivePoolTab = (tab: AccountPoolTab) => {
+  if (activePoolTab.value === tab) return
+  activePoolTab.value = tab
+  clearSelection()
+}
+
+watch(
+  () => params.group,
+  (groupVal) => {
+    if (!groupVal) return
+    const groupObj = groupsByID.value.get(Number(groupVal))
+    if (!groupObj) return
+    const nameLower = groupObj.name.toLowerCase()
+    if (nameLower.includes('free')) {
+      activePoolTab.value = 'free'
+    } else if (nameLower.includes('plus') || nameLower.includes('paid') || nameLower.includes('team')) {
+      activePoolTab.value = 'paid'
+    }
+  }
+)
+
 const selectPage = () => {
   selectCurrentPage()
 }
 
 const swipeVirtualContext: SwipeSelectVirtualContext = {
   getVirtualizer: () => dataTableRef.value?.virtualizer ?? null,
-  getSortedData: () => dataTableRef.value?.sortedData ?? accounts.value,
+  getSortedData: () => dataTableRef.value?.sortedData ?? displayedAccounts.value,
   getRowId: (row: any) => row.id,
 }
 
@@ -1406,6 +1634,7 @@ watch(accounts, (rows) => {
 
 const isAnyModalOpen = computed(() => {
   return (
+    showChatGPT.value ||
     showCreate.value ||
     showEdit.value ||
     showSync.value ||
@@ -1726,7 +1955,56 @@ function getAccountPlanType(row: any): string | undefined {
       row.parent_plan_type
     )
   }
-  return firstNonBlankString(row.credentials?.plan_type, row.parent_plan_type)
+  return firstNonBlankString(row.credentials?.plan_type, row.parent_plan_type, row.extra?.athena_plan)
+}
+
+function getAthenaPlanBadge(row: any): { label: string; className: string } | null {
+  const rawPlan = typeof row?.extra?.athena_plan === 'string' ? row.extra.athena_plan.trim().toLowerCase() : ''
+  if (!rawPlan) return null
+  switch (rawPlan) {
+    case 'team':
+      return {
+        label: 'Team',
+        className: 'bg-violet-100 text-violet-700 ring-1 ring-inset ring-violet-500/20 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-400/25'
+      }
+    case 'plus':
+      return {
+        label: 'Plus',
+        className: 'bg-emerald-100 text-emerald-700 ring-1 ring-inset ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/25'
+      }
+    case 'prolite':
+      return {
+        label: 'Pro Lite',
+        className: 'bg-amber-100 text-amber-700 ring-1 ring-inset ring-amber-500/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/25'
+      }
+    case 'pro':
+    case 'promax':
+      return {
+        label: 'Pro',
+        className: 'bg-amber-100 text-amber-700 ring-1 ring-inset ring-amber-500/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/25'
+      }
+    case 'business':
+    case 'enterprise':
+      return {
+        label: 'Business',
+        className: 'bg-indigo-100 text-indigo-700 ring-1 ring-inset ring-indigo-500/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-400/25'
+      }
+    case 'free':
+      return {
+        label: 'Free',
+        className: 'bg-gray-100 text-gray-600 ring-1 ring-inset ring-gray-500/20 dark:bg-dark-700 dark:text-gray-300 dark:ring-white/10'
+      }
+    case 'go':
+      return {
+        label: 'Go',
+        className: 'bg-sky-100 text-sky-700 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-400/25'
+      }
+    default:
+      return {
+        label: rawPlan.toUpperCase(),
+        className: 'bg-gray-100 text-gray-600 ring-1 ring-inset ring-gray-500/20 dark:bg-dark-700 dark:text-gray-300 dark:ring-white/10'
+      }
+  }
 }
 
 function getOpenAIAuthMode(row: any): string | undefined {
@@ -2159,7 +2437,14 @@ const buildBulkEditFilterSnapshot = () => {
 }
 
 const handleSelectAllResults = async () => {
-  if (selectingAllResults.value || pagination.total === 0) return
+  if (selectingAllResults.value || effectiveTotalResults.value === 0) return
+
+  if (isSinglePagePoolSlice.value) {
+    const ids = displayedAccounts.value.map(account => account.id)
+    setSelectedIds(ids)
+    selectedAllResultIDs.value = new Set(ids)
+    return
+  }
 
   const requestVersion = ++selectionRequestVersion.value
   const filters = buildBulkEditFilterSnapshot()
@@ -2201,6 +2486,18 @@ const openBulkEditSelected = () => {
 }
 
 const openBulkEditFiltered = async () => {
+  if (isSinglePagePoolSlice.value) {
+    const visibleRows = displayedAccounts.value
+    const { selectedPlatforms, selectedTypes } = collectSelectionMetadata(visibleRows)
+    bulkEditTarget.value = {
+      mode: 'selected',
+      accountIds: visibleRows.map(account => account.id),
+      selectedPlatforms,
+      selectedTypes
+    }
+    showBulkEdit.value = true
+    return
+  }
   const filters = buildBulkEditFilterSnapshot()
   const preview = await adminAPI.accounts.list(1, 100, filters)
   const { selectedPlatforms, selectedTypes } = collectSelectionMetadata(preview.items)

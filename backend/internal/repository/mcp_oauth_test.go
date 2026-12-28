@@ -100,6 +100,10 @@ func TestMCPOAuthRepositoryConsumptionAndIssuanceAreOneTransaction(t *testing.T)
 					mock.ExpectQuery(`SELECT expires_at,consumed_at FROM mcp_oauth_codes`).WithArgs("old-hash", "grant").WillReturnRows(sqlmock.NewRows([]string{"expires_at", "consumed_at"}).AddRow(now.Add(time.Hour), nil))
 					mock.ExpectExec(`UPDATE mcp_oauth_codes SET consumed_at=\$2 WHERE code_hash=\$1`).WithArgs("old-hash", now).WillReturnResult(sqlmock.NewResult(0, 1))
 				}
+				if rotating {
+					refresh.ExpiresAt = now.Add(service.MCPOAuthPersonalIdleLifetime)
+					mock.ExpectExec(`UPDATE mcp_oauth_grants SET expires_at=\$2 WHERE id=\$1 AND scope='user' AND read_only AND revoked_at IS NULL AND expires_at>\$3`).WithArgs("grant", refresh.ExpiresAt, now).WillReturnResult(sqlmock.NewResult(0, 1))
+				}
 				mock.ExpectExec(`INSERT INTO mcp_oauth_credentials`).WithArgs(access.Hash, "grant", "access", access.ExpiresAt).WillReturnResult(sqlmock.NewResult(0, 1))
 				insert := mock.ExpectExec(`INSERT INTO mcp_oauth_credentials`).WithArgs(refresh.Hash, "grant", "refresh", refresh.ExpiresAt)
 				injected := errors.New("database unavailable")
