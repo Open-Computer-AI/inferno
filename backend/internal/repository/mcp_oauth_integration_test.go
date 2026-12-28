@@ -271,3 +271,34 @@ func TestMCPOAuthIntegrationClientIDKeyConvergesAcrossInstances(t *testing.T) {
 	_, err = service.NewMCPOAuthService(NewMCPOAuthRepository(integrationEntClient, integrationDB), users).Token(ctx, service.MCPOAuthTokenInput{GrantType: "authorization_code", ClientID: client.ClientID}, mcpIntegrationResource)
 	requireMCPIntegrationInvalidGrant(t, err)
 }
+
+func TestMCPOAuthIntegrationRollingReadGrant(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	f := newMCPOAuthIntegrationFixture(t, ctx)
+	first, err := f.oauth.Token(ctx, f.input, mcpIntegrationResource)
+	require.NoError(t, err)
+	grant, err := f.repo.GetGrant(ctx, f.grantID)
+	require.NoError(t, err)
+	require.Equal(t, 90*24*time.Hour, grant.ExpiresAt.Sub(grant.CreatedAt))
+	// Recreate an active old connection and renew it before the old cutoff.
+	_, err = integrationDB.ExecContext(ctx, "UPDATE mcp_oauth_grants SET expires_at=NOW()+interval '1 hour' WHERE id=$1", f.grantID)
+	require.NoError(t, err)
+	_, err = integrationDB.ExecContext(ctx, "UPDATE mcp_oauth_credentials SET expires_at=NOW()+interval '1 hour' WHERE grant_id=$1 AND kind='refresh'", f.grantID)
+	require.NoError(t, err)
+	input := service.MCPOAuthTokenInput{GrantType: "refresh_token", ClientID: f.input.ClientID, RefreshToken: first.RefreshToken}
+	next, err := f.oauth.Token(ctx, input, mcpIntegrationResource)
+	require.NoError(t, err)
+	grant, err = f.repo.GetGrant(ctx, f.grantID)
+	require.NoError(t, err)
+	renewed, err := f.repo.GetCredential(ctx, mcpIntegrationDigest(next.RefreshToken))
+	require.NoError(t, err)
+	require.True(t, grant.ExpiresAt.Equal(renewed.ExpiresAt))
+	require.WithinDuration(t, time.Now().Add(90*24*time.Hour), grant.ExpiresAt, 2*time.Second)
+	require.Equal(t, int64(600), next.ExpiresIn)
+	_, err = integrationDB.ExecContext(ctx, "UPDATE mcp_oauth_grants SET expires_at=NOW()-interval '1 second' WHERE id=$1", f.grantID)
+	require.NoError(t, err)
+	input.RefreshToken = next.RefreshToken
+	_, err = f.oauth.Token(ctx, input, mcpIntegrationResource)
+	requireMCPIntegrationInvalidGrant(t, err)
+}

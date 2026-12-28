@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -88,8 +89,34 @@ func NewHandler(dispatcher http.Handler, allowedOrigins []string) http.Handler {
 		}
 		r.Header.Set("Content-Type", "application/json")
 		r.Body = io.NopCloser(bytes.NewReader(body))
-		transport.ServeHTTP(noStoreResponse{w}, r)
+		transport.ServeHTTP(noStoreResponse{w}, localTransportRequest(r))
 	})
+}
+
+// localTransportRequest presents the local hop to the SDK for native clients
+// behind a loopback reverse proxy. Authenticate has already bound the access
+// token to the configured resource. Never infer that authority from forwarded
+// headers, and preserve the original request for auditing and tool dispatch.
+func localTransportRequest(r *http.Request) *http.Request {
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	if !ok || local == nil || !local.IP.IsLoopback() || len(r.Header.Values("Origin")) != 0 || len(r.Header.Values("Sec-Fetch-Site")) != 0 {
+		return r
+	}
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil || !net.ParseIP(peer).IsLoopback() {
+		return r
+	}
+	identity, _ := r.Context().Value(requestKey{}).(*authenticatedRequest)
+	if identity == nil || identity.principal == nil {
+		return r
+	}
+	resource, err := url.Parse(identity.principal.Resource)
+	if err != nil || resource.Scheme != "https" || resource.Host == "" || !strings.EqualFold(resource.Host, r.Host) {
+		return r
+	}
+	req := r.WithContext(r.Context())
+	req.Host = local.String()
+	return req
 }
 
 // crossOriginProtection trusts the origins Authenticate accepts. Wildcard CORS
